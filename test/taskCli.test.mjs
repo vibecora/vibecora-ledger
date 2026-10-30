@@ -642,3 +642,44 @@ test('approve por documento confere o arquivo no ledger e não ressalva', () => 
   assert.doesNotMatch(lista.out, /aprovação declarada/);
   fixture.cleanup();
 });
+
+test('revise real em ledger isolado: gate de leitores, texto vigente e append-only', () => {
+  const fixture = setup();
+  try {
+    const repo = fixture.consumer;
+    claimCandidate(fixture);
+    const ledgerHead = () => git(fixture.bare, 'rev-parse', 'main');
+    const events = () => git(fixture.bare, 'show', 'main:projects/chat-vibecora/events.jsonl');
+    const original = events();
+    const before = ledgerHead();
+    const args = ['task', 'revise', '--task-id', 'candidate', '--objective', 'Objetivo vigente',
+      '--reason', 'Esclarecimento autorizado', ...agentArgs('agent-a'), '--json'];
+    const blocked = runCli(repo.dir, args);
+    assert.equal(blocked.code, 2);
+    assert.match(blocked.err, /todos os leitores/);
+    assert.equal(ledgerHead(), before);
+    const config = JSON.parse(repo.read('.agents/handoff.config.json'));
+    config.tasks.revisionsEnabled = true;
+    repo.write('.agents/handoff.config.json', JSON.stringify(config));
+    const wrong = [...args]; wrong[wrong.indexOf('--agent-id') + 1] = 'agent-b';
+    assert.equal(runCli(repo.dir, wrong).code, 2);
+    assert.equal(ledgerHead(), before);
+    const result = runCli(repo.dir, args);
+    assert.equal(result.code, 0, result.err);
+    const changed = JSON.parse(result.out).task;
+    assert.equal(changed.objective, 'Objetivo vigente');
+    assert.equal(changed.doneWhen, 'candidate verificada');
+    assert.equal(changed.owner.id, 'agent-a');
+    assert.equal(changed.status, 'active');
+    assert.equal(changed.claimEpoch, 1);
+    assert.ok(events().startsWith(original + '\n'));
+    assert.equal(events().split('\n').length, original.split('\n').length + 1);
+    const list = runCli(repo.dir, ['task', 'list', '--json']);
+    assert.equal(JSON.parse(list.out).priorities[0].objective, 'Objetivo vigente');
+    assert.match(runCli(repo.dir, ['task', 'list']).out, /Objetivo vigente/);
+    assert.match(git(fixture.bare, 'show', 'main:projects/chat-vibecora/BOARD.md'), /Objetivo vigente/);
+    const revisedHead = ledgerHead();
+    assert.equal(runCli(repo.dir, args).code, 2); // não gera revisão vazia
+    assert.equal(ledgerHead(), revisedHead);
+  } finally { fixture.cleanup(); }
+});

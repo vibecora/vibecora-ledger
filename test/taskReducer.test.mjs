@@ -1,3 +1,4 @@
+import { taskRevision } from '../src/tasks/revision.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -471,4 +472,54 @@ test('composição histórica é preservada como declaração; prova inválida c
     assert.throws(() => reduceTaskEvents([...base,
       event('task_done', { taskId: 'legacy', integration })]), /integração|SHA/);
   }
+});
+
+test('revisão parcial preserva histórico, prioridade, origem, aprovação e claim', () => {
+  const events = [draft('a', 1), approve('a'), draft('b', 2), approve('b'),
+    event('task_claimed', { taskId: 'a', agent: AGENT_A, claimEpoch: 1 })];
+  const snapshot = structuredClone(events);
+  const before = reduceTaskEvents(events);
+  const revised = [...events, event('task_revised', { taskId: 'a', agent: AGENT_A,
+    patch: { objective: 'Objetivo esclarecido' }, reason: 'Decisão já autorizada' })];
+  const after = reduceTaskEvents(revised);
+  assert.equal(after.tasks.a.objective, 'Objetivo esclarecido');
+  assert.equal(after.tasks.a.doneWhen, before.tasks.a.doneWhen);
+  for (const key of ['title', 'owner', 'claims', 'claimEpoch', 'origin', 'approval', 'status', 'dependencies']) {
+    assert.deepEqual(after.tasks.a[key], before.tasks.a[key], key);
+  }
+  assert.deepEqual(after.queue, before.queue);
+  assert.deepEqual(after.tasks.b, before.tasks.b);
+  assert.deepEqual(events, snapshot);
+  assert.deepEqual(after.tasks.a.lastRevision.changes.objective,
+    { before: 'Fazer a', after: 'Objetivo esclarecido' });
+  assert.equal(boardProjection(after).priorities[0].objective, 'Objetivo esclarecido');
+  assert.match(renderBoardMarkdown(after), /Objetivo esclarecido/);
+  assert.match(renderBoardMarkdown(after), /a verificada/);
+  const twice = reduceTaskEvents([...revised, event('task_revised', { taskId: 'a', agent: AGENT_A,
+    patch: { doneWhen: 'Aceite atual' }, reason: 'Esclarecer prova' })]);
+  assert.equal(twice.tasks.a.objective, 'Objetivo esclarecido');
+  assert.equal(twice.tasks.a.doneWhen, 'Aceite atual');
+});
+
+test('revisão recusa adulteração de estado, tarefa alheia ativa e aceite encerrado', () => {
+  const base = [draft('a', 1), approve('a')];
+  const rev = (fields = {}) => event('task_revised', { taskId: 'a', agent: AGENT_A,
+    patch: { title: 'Título revisto' }, reason: 'Esclarecer', ...fields });
+  for (const patch of [{}, [], { title: ' ' }, { title: 'Tarefa a' }, { owner: AGENT_B },
+    { dependencies: [] }, { status: 'done' }, { title: 'Novo', userId: 'outro' }]) {
+    assert.throws(() => reduceTaskEvents([...base, rev({ patch })]));
+  }
+  assert.throws(() => reduceTaskEvents([...base, rev({ reason: ' ' })]));
+  assert.throws(() => reduceTaskEvents([...base, rev({ agent: null })]));
+  assert.throws(() => reduceTaskEvents([...base, rev({ taskId: 'inexistente' })]));
+  const claimed = [...base, event('task_claimed', { taskId: 'a', agent: AGENT_B, claimEpoch: 1 })];
+  assert.throws(() => reduceTaskEvents([...claimed, rev()]), /outro agente/);
+  assert.equal(reduceTaskEvents([...claimed, rev({ agent: AGENT_B })]).tasks.a.title, 'Título revisto');
+  for (const status of ['ready', 'done', 'removed', 'rejected']) {
+    // O mesmo validador é exercido na CLI e na reprodução dos eventos.
+    const task = { ...reduceTaskEvents(base).tasks.a, status };
+    assert.throws(() => taskRevision(task, rev()), /aceite encerrado/);
+  }
+  assert.equal(reduceTaskEvents([base[0], rev()]).tasks.a.status, 'draft');
+  assert.equal(reduceTaskEvents([...base, rev()]).tasks.a.status, 'approved');
 });

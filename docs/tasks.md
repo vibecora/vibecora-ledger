@@ -38,6 +38,47 @@ npx vibecora-handoff task next --agent-type codex --agent-id <instância> \
 `--suggested-rank`. Nenhuma das duas altera a fila antes de `task approve`.
 Dependências são repetidas com `--depends-on`.
 
+### Revisar o texto vigente de uma tarefa
+
+`task revise` altera apenas `--title`, `--objective` e/ou `--done-when`, com
+`--task-id`, `--reason` e identidade obrigatórios. Campos omitidos permanecem.
+Cada operação acrescenta `task_revised`; não edita eventos anteriores nem muda
+ID, posição, estado, dependências, aprovação original, titular ou época de claim.
+`task list --json` informa os textos atuais e `lastRevision` com antes/depois,
+autoria e motivo. A listagem e BOARD exibem objetivo/aceite de tarefas revisadas.
+
+```bash
+npx vibecora-handoff task revise --task-id corrigir-login \
+  --objective "Restaurar login preservando o retorno à página solicitada" \
+  --reason "Esclarecer comportamento já autorizado" \
+  --agent-type codex --agent-id <instância>
+```
+
+Não há nova aprovação para correção ou esclarecimento dentro do escopo autorizado.
+Ampliação de escopo continua exigindo decisão do condutor: registre-a com
+`--approval-ref` e, quando conversa, `--approval-summary`, reutilizando a
+proveniência existente. A ferramenta registra a declaração, não decide se uma
+mudança semântica é ampliação nem prova autorização humana.
+
+Tarefa ativa só pode ser revisada pelo titular. `ready`, `done`, `removed` e
+`rejected` preservam o aceite registrado: desdobramentos usam outra tarefa.
+Atualizar dependências e reabrir tarefas não fazem parte deste comando.
+
+**Compatibilidade:** `task_revised` exige leitores desta versão. Por padrão,
+`tasks.revisionsEnabled` é `false`, e a escrita é recusada sem alterar o ledger.
+Atualize todos os leitores (inclusive agentes em execução, CI e outros projetos
+que compartilham o ledger) antes de ativar `tasks.revisionsEnabled: true` na
+configuração dos escritores. Não basta atualizar só quem vai revisar. Desligar
+a opção impede novas revisões, mas não remove eventos existentes; depois da
+primeira revisão, leitores antigos continuam incompatíveis. Não ignore eventos
+novos silenciosamente e não teste a migração no histórico compartilhado.
+
+Use uma única especificação vigente no endereço que a tarefa já referencia.
+Revise o texto diretamente; o Git conserva versões antigas. Evite cadeias de
+“complementos” e tarefas duplicadas para corrigir redação. Enquanto houver leitor
+antigo, consolide a especificação sem emitir revisões no ledger. Preserve o
+trabalho ativo de outros agentes.
+
 ### Proveniência da aprovação
 
 `task approve` grava `approvedBy: <condutor>` e a referência, como sempre, e

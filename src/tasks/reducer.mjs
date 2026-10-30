@@ -1,3 +1,4 @@
+import { taskRevision } from './revision.mjs';
 import { validateIntegration } from './integration.mjs';
 import { approvalNote, approvalRecord } from './approvalProvenance.mjs';
 import {
@@ -197,6 +198,12 @@ export function reduceTaskEvents(events, { project = 'unknown' } = {}) {
         status: 'pending',
         createdAt: event.at,
       };
+    } else if (event.type === 'task_revised') {
+      const task = requireTask(board, event.taskId);
+      const revision = taskRevision(task, event);
+      Object.assign(task, event.patch);
+      task.lastRevision = { ...revision, at: event.at,
+        ...(event.approval ? { approval: event.approval } : {}) };
     } else if (event.type === 'task_origin_recorded') {
       const task = requireTask(board, event.taskId);
       if (task.origin) {
@@ -429,6 +436,7 @@ export function boardProjection(board) {
       id: task.id,
       rank: task.rank,
       title: task.title,
+      ...(task.lastRevision ? { objective: task.objective, doneWhen: task.doneWhen, lastRevision: task.lastRevision } : {}),
       status: task.status,
       origin: task.origin,
       queuedAt: task.queuedAt,
@@ -446,6 +454,7 @@ export function boardProjection(board) {
     drafts: view.drafts.map((task) => ({
       id: task.id,
       title: task.title,
+      ...(task.lastRevision ? { objective: task.objective, doneWhen: task.doneWhen, lastRevision: task.lastRevision } : {}),
       suggestedRank: task.suggestedRank,
       origin: task.origin,
     })),
@@ -458,6 +467,7 @@ export function boardProjection(board) {
     history: view.history.map((task) => ({
       id: task.id,
       title: task.title,
+      ...(task.lastRevision ? { objective: task.objective, doneWhen: task.doneWhen, lastRevision: task.lastRevision } : {}),
       status: task.status,
       origin: task.origin,
       queuedAt: task.queuedAt,
@@ -513,6 +523,7 @@ export function renderBoardMarkdown(board) {
     lines.push(
       `${task.rank}. **${task.id} — ${task.title}** · ${task.status} · ${originSummary(task)}${task.owner ? ` · atual ${shortAgentRef(task.owner)}` : ''}${note ? ` · ${note}` : ''}${blocked}`,
     );
+    if (task.lastRevision) lines.push(`   Objetivo vigente: ${task.objective}`, `   Conclusão: ${task.doneWhen}`);
   }
   lines.push('', '## Rascunhos aguardando aprovação', '');
   if (view.drafts.length === 0) lines.push('_Nenhum._');

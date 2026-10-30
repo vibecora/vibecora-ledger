@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.0 — candidato local
+
+- Revisão parcial de tarefas com evento auditável, proteção de titular ativo e opção de ativação desabilitada por padrão.
+- Especificação vigente única; histórico preservado no Git. Nenhum evento novo é aplicado automaticamente a ledgers existentes.
+
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 Este projeto usa [SemVer](https://semver.org/lang/pt-BR/).
 

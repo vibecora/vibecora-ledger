@@ -1,3 +1,4 @@
+import { taskRevision } from '../tasks/revision.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -30,6 +31,7 @@ import {
 
 const ACTIONS = new Set([
   'list',
+  'revise',
   'propose',
   'approve',
   'reject',
@@ -99,6 +101,9 @@ function formatList(board, now = new Date()) {
     lines.push(
       `  ${task.rank}. ${task.id} — ${task.title} [${task.status}] · origem ${originSummary(task)}${task.owner ? ` · atual ${shortAgentRef(task.owner)}` : ''}${note ? ` · ${note}` : ''}${blocker}`,
     );
+  }
+  for (const task of view.priorities.filter(task => task.lastRevision)) {
+    lines.push(`  ${task.id}: objetivo vigente: ${task.objective}`, `  Conclusão: ${task.doneWhen}`);
   }
   lines.push(
     '',
@@ -278,6 +283,28 @@ function reject(args, repo, tasks) {
     message: `task: recusa ${proposal.kind} ${proposal.taskId}`,
   });
   return { proposalId, rejection: next.proposals[proposalId].rejection, board: boardView(next) };
+}
+
+function revise(args, repo, tasks) {
+  if (tasks.revisionsEnabled !== true) {
+    throw new Error('Revisões desativadas: atualize todos os leitores do ledger antes de configurar tasks.revisionsEnabled=true.');
+  }
+  const taskId = required(args.taskId, '--task-id');
+  const task = currentBoard(repo, tasks.project).tasks[taskId];
+  const agent = resolveAgentIdentity(args);
+  const patch = Object.fromEntries(['title', 'objective', 'doneWhen']
+    .filter(key => args[key] !== undefined).map(key => [key, args[key]]));
+  const reason = required(args.reason, '--reason');
+  taskRevision(task, { patch, reason, agent });
+  const approval = args.approvalRef ? {
+    ref: args.approvalRef,
+    ...approvalProvenance({ ref: args.approvalRef, summary: args.approvalSummary,
+      recordedBy: agent, ledgerRoot: repo, delegationRefs: tasks.delegationRefs || [] }),
+  } : null;
+  const event = newEvent('task_revised', { taskId, patch, reason, agent,
+    ...(approval ? { approval } : {}) });
+  const next = append({ repo, tasks, events: [event], message: `task: revisa ${taskId}` });
+  return { taskId, task: next.tasks[taskId] };
 }
 
 function checkpointTemp() {
@@ -603,7 +630,7 @@ export async function run(args, ctx) {
   const action = args._[0];
   if (!ACTIONS.has(action)) {
     console.error(
-      'Use vibecora-handoff task list|propose|approve|reject|next|arm|resume|finish|recover|block|unblock.',
+      'Use vibecora-handoff task list|revise|propose|approve|reject|next|arm|resume|finish|recover|block|unblock.',
     );
     return 2;
   }
@@ -615,6 +642,7 @@ export async function run(args, ctx) {
       if (action === 'list') {
         result = boardView(currentBoard(repo, tasks.project), { now });
       }
+      else if (action === 'revise') result = revise(args, repo, tasks);
       else if (action === 'propose') result = propose(args, repo, tasks);
       else if (action === 'approve') result = approve(args, repo, tasks);
       else if (action === 'reject') result = reject(args, repo, tasks);

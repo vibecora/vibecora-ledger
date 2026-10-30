@@ -277,3 +277,9 @@ hashes. Confira esses hashes no gate do consumidor e rode os testes da ferrament
 e da integração antes de atualizar. Mudanças genéricas devem voltar ao projeto
 público e resultar numa versão nova; não mantenha implementações diferentes com
 o mesmo número de versão.
+
+### Revisão de tarefas
+
+`task revise` atualiza título, objetivo e aceite com histórico e sem mudar
+responsáveis ou prioridade. A escrita vem desativada até atualizar os leitores
+do ledger. Veja o contrato e o procedimento em [docs/tasks.md](docs/tasks.md).

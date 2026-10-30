@@ -29,6 +29,8 @@ export const DEFAULT_CONFIG = {
   },
   tasks: {
     enabled: false,
+    // Ativar somente depois de atualizar todos os leitores do ledger.
+    revisionsEnabled: false,
     project: null,
     ledger: null,
     branch: 'main',
