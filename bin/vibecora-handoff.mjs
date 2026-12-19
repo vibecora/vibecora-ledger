@@ -26,7 +26,7 @@ const USAGE = `vibecora-handoff <comando> [opções]
   check      valida schema, Git, histórico e evidências (offline)
   finalize   acrescenta um único run_completed (idempotente, offline)
   audit      reconcilia GitHub, /api/release e a plataforma (rede, só leitura)
-  task       fila compartilhada: list|revise|propose|approve|reject|next|arm|resume|finish|recover|block|unblock
+  task       fila compartilhada: list|revise|propose|approve|reject|next|claim|arm|resume|finish|recover|block|unblock
 
 Opções gerais:
   --json            saída em JSON (start, brief, check, finalize)
@@ -34,6 +34,7 @@ Opções gerais:
   --result <r>      finalize: result do run_completed (success|failed|partial|unknown)
   --recorded-at <iso>  new: recorded_at explícito (default: agora, em UTC)
   --agent-type <tipo> --agent-id <id>  identidade para ações de tarefa
+  --without-checkpoint  task claim: assume tarefa parada sem restaurar a cópia salva
   --kind editorial|scope  task revise: obrigatório ao mudar objetivo ou aceite
                     de tarefa aprovada; scope exige --approval-ref
   --integrated --integrated-commit <SHA> --integration-evidence <ref>
@@ -80,6 +81,7 @@ function parseArgs(argv) {
     const a = argv[i];
     if (a === '--json') args.json = true;
     else if (a === '--integrated') args.integrated = true;
+    else if (a === '--without-checkpoint') args.withoutCheckpoint = true;
     else if (a === '-h' || a === '--help') args.help = true;
     else if (a === '--extra-class') args.extraClass.push(argv[++i]);
     else if (a === '--depends-on') args.dependsOn.push(argv[++i]);

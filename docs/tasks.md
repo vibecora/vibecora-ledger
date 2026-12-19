@@ -38,6 +38,41 @@ npx vibecora-handoff task next --agent-type codex --agent-id <instância> \
 `--suggested-rank`. Nenhuma das duas altera a fila antes de `task approve`.
 Dependências são repetidas com `--depends-on`.
 
+### Escolher por id e assumir tarefa parada
+
+`task next` segue a ordem e recusa `--task-id`. Para escolher:
+
+```bash
+npx vibecora-handoff task claim --task-id <id> --reason "<por que antes da primeira>"
+```
+
+`--reason` só é exigido quando a tarefa não é a próxima executável; fica no
+claim (`choice`) e a fila não muda.
+
+Uma tarefa ativa está **parada** quando não tem impedimento nem evento próprio
+há `tasks.staleHours` (padrão 72). `task list` a marca (`stale` em `--json`).
+Quem espera algo registra `task block`, e não conta como parado. Não há sinal
+periódico: checkpoint, revisão e bloqueio já são atividade.
+
+Tirar a tarefa de outro titular, por `claim` ou por `resume`, exige que ela
+esteja parada ou `--approval-ref` (com `--approval-summary`, quando conversa).
+O claim guarda `takeover`: base, titular e época anteriores, última atividade e
+o material recebido:
+
+| `material` | Situação |
+|---|---|
+| `checkpoint` | `task resume --claim <id>` restaurou a cópia |
+| `none` | não havia cópia; o trabalho não publicado do anterior pode estar perdido |
+| `discarded` | havia cópia e `--without-checkpoint` a dispensou |
+
+`checkpointFrom` diz de que claim veio a cópia. `current: false` significa
+trabalho de um titular anterior, sem o que o atual fez depois.
+
+Recusas saem como `CÓDIGO: mensagem` e, com `--json`, em
+`{"refused": {"code", "message"}}`. Decida pelo código; a lista fechada está em
+`src/tasks/refusal.mjs`. Tudo isto são campos novos em eventos existentes:
+leitores 0.6.0 continuam lendo.
+
 ### Revisar o texto vigente de uma tarefa
 
 `task revise` altera apenas `--title`, `--objective` e/ou `--done-when`, com
@@ -295,6 +330,7 @@ exibido confirmação: consulte o histórico remoto antes de tentar novamente.
     "conductor": "@usuario",
     "thresholdPercent": 20,
     "measurementCacheMinutes": 15,
+    "staleHours": 72,
     "maxCheckpointBytes": 26214400
   }
 }

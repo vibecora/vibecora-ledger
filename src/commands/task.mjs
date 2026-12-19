@@ -17,7 +17,9 @@ import {
   relativeCheckpointPath,
   withLedger,
 } from '../tasks/ledger.mjs';
-import { boardView, proposalImpact, rejectionSummary, revisionSummary } from '../tasks/reducer.mjs';
+import { boardView, proposalImpact, taskBlockers, rejectionSummary, revisionSummary } from '../tasks/reducer.mjs';
+import { TaskRefusal } from '../tasks/refusal.mjs';
+import { checkpointOrigin, takeoverRecord } from '../tasks/takeover.mjs';
 import { approvalNote, approvalProvenance } from '../tasks/approvalProvenance.mjs';
 import { readMeasurement, resourceDecision } from '../tasks/measurements.mjs';
 import { persistCandidate, recoverCandidate } from '../tasks/candidate.mjs';
@@ -36,6 +38,7 @@ const ACTIONS = new Set([
   'approve',
   'reject',
   'next',
+  'claim',
   'arm',
   'resume',
   'finish',
@@ -85,8 +88,8 @@ function originSummary(task) {
   return `${task.origin.at.slice(0, 10)} · ${age} · ${shortAgentRef(task.origin.agent)}`;
 }
 
-function formatList(board, now = new Date()) {
-  const view = boardView(board, { now });
+function formatList(board, { now = new Date(), staleHours } = {}) {
+  const view = boardView(board, { now, staleHours });
   const lines = [`TAREFAS — ${view.project}`, ''];
   lines.push('Fila aprovada:');
   if (view.priorities.length === 0) lines.push('  vazia');
@@ -99,7 +102,7 @@ function formatList(board, now = new Date()) {
       : '';
     const note = approvalNote(task.approval);
     lines.push(
-      `  ${task.rank}. ${task.id} — ${task.title} [${task.status}] · origem ${originSummary(task)}${task.owner ? ` · atual ${shortAgentRef(task.owner)}` : ''}${note ? ` · ${note}` : ''}${blocker}`,
+      `  ${task.rank}. ${task.id} — ${task.title} [${task.status}] · origem ${originSummary(task)}${task.owner ? ` · atual ${shortAgentRef(task.owner)}` : ''}${task.stale ? ` · parada desde ${task.lastActivityAt.slice(0, 10)}` : ''}${note ? ` · ${note}` : ''}${blocker}`,
     );
   }
   for (const task of view.priorities.filter(task => task.lastRevision)) {
@@ -285,6 +288,16 @@ function reject(args, repo, tasks) {
   return { proposalId, rejection: next.proposals[proposalId].rejection, board: boardView(next) };
 }
 
+// Aprovação citada junto de outra operação (revisar, assumir).
+function citedApproval(args, agent, repo, tasks) {
+  if (!args.approvalRef) return null;
+  return {
+    ref: args.approvalRef,
+    ...approvalProvenance({ ref: args.approvalRef, summary: args.approvalSummary,
+      recordedBy: agent, ledgerRoot: repo, delegationRefs: tasks.delegationRefs || [] }),
+  };
+}
+
 function revise(args, repo, tasks) {
   if (tasks.revisionsEnabled !== true) {
     throw new Error('Revisões desativadas: atualize todos os leitores do ledger antes de configurar tasks.revisionsEnabled=true.');
@@ -297,11 +310,7 @@ function revise(args, repo, tasks) {
   const reason = required(args.reason, '--reason');
   const { changes } = taskRevision(task, { patch, reason, agent });
   const kind = revisionKind(task, { changes, kind: args.kind, approvalRef: args.approvalRef });
-  const approval = args.approvalRef ? {
-    ref: args.approvalRef,
-    ...approvalProvenance({ ref: args.approvalRef, summary: args.approvalSummary,
-      recordedBy: agent, ledgerRoot: repo, delegationRefs: tasks.delegationRefs || [] }),
-  } : null;
+  const approval = citedApproval(args, agent, repo, tasks);
   const event = newEvent('task_revised', { taskId, patch, reason, agent,
     ...(kind ? { kind } : {}),
     ...(approval ? { approval } : {}) });
@@ -314,7 +323,7 @@ function checkpointTemp() {
   return { root, file: path.join(root, 'checkpoint.enc') };
 }
 
-function makeCheckpoint({ cwd, args, tasks, task, epoch }) {
+function makeCheckpoint({ cwd, tasks, task, epoch, claimEpoch }) {
   const temp = checkpointTemp();
   try {
     const key = loadCheckpointKey({
@@ -334,6 +343,7 @@ function makeCheckpoint({ cwd, args, tasks, task, epoch }) {
         checkpoint: {
           ...checkpoint,
           epoch,
+          claimEpoch,
           path: relativePath,
         },
       }),
@@ -347,11 +357,57 @@ function makeCheckpoint({ cwd, args, tasks, task, epoch }) {
 }
 
 function nextTask(args, ctx, repo, tasks) {
-  const board = currentBoard(repo, tasks.project);
-  const view = boardView(board);
-  const task = view.nextExecutable;
+  if (args.taskId) {
+    throw new TaskRefusal('USE_CLAIM', 'next segue a ordem da fila; para escolher, use task claim --task-id.');
+  }
+  const task = boardView(currentBoard(repo, tasks.project)).nextExecutable;
   if (!task) throw new Error('Nenhuma tarefa aprovada e executável.');
+  return claimTask(args, ctx, repo, tasks, task, resolveAgentIdentity(args));
+}
+
+// Escolha por id. Fora da ordem, o motivo fica no claim e a fila não muda.
+function claimById(args, ctx, repo, tasks) {
+  const taskId = required(args.taskId, '--task-id');
+  const board = currentBoard(repo, tasks.project);
+  const task = board.tasks[taskId];
+  if (!task) throw new TaskRefusal('NOT_FOUND', `Tarefa inexistente: ${taskId}.`);
   const agent = resolveAgentIdentity(args);
+
+  if (task.status === 'active') {
+    if (sameAgent(task.owner, agent)) {
+      throw new TaskRefusal('ALREADY_YOURS', `${taskId} já está com você, época ${task.claimEpoch}.`);
+    }
+    const takeover = takeoverRecord(task, {
+      now: new Date(), staleHours: tasks.staleHours,
+      approval: citedApproval(args, agent, repo, tasks),
+      material: task.checkpoint ? 'discarded' : 'none',
+    });
+    if (task.checkpoint && !args.withoutCheckpoint) {
+      throw new TaskRefusal('USE_RESUME',
+        `${taskId} tem checkpoint: use task resume --claim ${taskId}, ou --without-checkpoint para descartá-lo.`);
+    }
+    return claimTask(args, ctx, repo, tasks, task, agent, { takeover });
+  }
+
+  if (task.status !== 'approved') {
+    throw new TaskRefusal('NOT_CLAIMABLE', `${taskId} está em ${task.status}.`);
+  }
+  const { dependencies, impediment } = taskBlockers(board, task);
+  if (dependencies.length) {
+    throw new TaskRefusal('DEPENDENCY', `${taskId} depende de ${dependencies.join(', ')}.`);
+  }
+  if (impediment) throw new TaskRefusal('IMPEDED', `${taskId} está impedida: ${impediment}`);
+  const first = boardView(board).nextExecutable;
+  if (first.id === taskId) return claimTask(args, ctx, repo, tasks, task, agent);
+  if (!args.reason) {
+    throw new TaskRefusal('REASON_REQUIRED', `${first.id} vem antes na fila; diga em --reason por que ${taskId}.`);
+  }
+  return claimTask(args, ctx, repo, tasks, task, agent, {
+    choice: { reason: args.reason, ahead: first.id },
+  });
+}
+
+function claimTask(args, ctx, repo, tasks, task, agent, record = {}) {
   const measurement = readMeasurement({
     args,
     ledgerRepo: repo,
@@ -365,7 +421,8 @@ function nextTask(args, ctx, repo, tasks) {
   const files = [];
   let armed = null;
   if (decision.arm) {
-    armed = makeCheckpoint({ cwd: ctx.cwd, args, tasks, task, epoch: claimEpoch });
+    const epoch = Math.max(claimEpoch, (task.checkpoint?.epoch || 0) + 1);
+    armed = makeCheckpoint({ cwd: ctx.cwd, tasks, task, epoch, claimEpoch });
     events.push(armed.event);
     files.push(armed.file);
   }
@@ -375,10 +432,12 @@ function nextTask(args, ctx, repo, tasks) {
       agent,
       claimEpoch,
       measurement: { ...measurement, decision },
+      ...record,
     }),
   );
+  let board;
   try {
-    append({
+    board = append({
       repo,
       tasks,
       events,
@@ -388,7 +447,7 @@ function nextTask(args, ctx, repo, tasks) {
   } finally {
     armed?.cleanup();
   }
-  return { task, owner: agent, claimEpoch, measurement, decision, checkpoint: armed?.event.checkpoint || null };
+  return { task: board.tasks[task.id], owner: agent, claimEpoch, measurement, decision, ...record, checkpoint: armed?.event.checkpoint || null };
 }
 
 function findActive(board, args, agent) {
@@ -412,7 +471,7 @@ function arm(args, ctx, repo, tasks) {
     throw new Error('Responsável ou época de claim divergente.');
   }
   const epoch = (task.checkpoint?.epoch || 0) + 1;
-  const armed = makeCheckpoint({ cwd: ctx.cwd, args, tasks, task, epoch });
+  const armed = makeCheckpoint({ cwd: ctx.cwd, tasks, task, epoch, claimEpoch });
   try {
     append({
       repo,
@@ -436,6 +495,7 @@ function resumable(board) {
       owner: task.owner,
       claimEpoch: task.claimEpoch,
       checkpoint: task.checkpoint,
+      checkpointFrom: checkpointOrigin(task),
       objective: task.objective,
       doneWhen: task.doneWhen,
     }));
@@ -473,6 +533,11 @@ function resume(args, ctx, repo, tasks) {
     throw new Error(`Tarefa ${args.claim} não pode ser retomada.`);
   }
   const agent = resolveAgentIdentity(args);
+  const takeover = sameAgent(task.owner, agent) ? null : takeoverRecord(task, {
+    now: new Date(), staleHours: tasks.staleHours,
+    approval: citedApproval(args, agent, repo, tasks), material: 'checkpoint',
+  });
+  const checkpointFrom = checkpointOrigin(task);
   const claimEpoch = task.claimEpoch + 1;
   const checkpointPath = path.join(repo, task.checkpoint.path);
   const destination = path.resolve(
@@ -496,11 +561,12 @@ function resume(args, ctx, repo, tasks) {
           agent,
           claimEpoch,
           measurement: null,
+          ...(takeover ? { takeover } : {}),
         }),
       ],
       message: `task: transfere ${task.id} para ${agentRef(agent)}`,
     });
-    return { taskId: task.id, owner: agent, claimEpoch, ...restored };
+    return { taskId: task.id, owner: agent, claimEpoch, checkpointFrom, ...(takeover ? { takeover } : {}), ...restored };
   } catch (error) {
     execFileSync('git', ['worktree', 'remove', '--force', destination], {
       cwd: ctx.cwd,
@@ -632,7 +698,7 @@ export async function run(args, ctx) {
   const action = args._[0];
   if (!ACTIONS.has(action)) {
     console.error(
-      'Use vibecora-handoff task list|revise|propose|approve|reject|next|arm|resume|finish|recover|block|unblock.',
+      'Use vibecora-handoff task list|revise|propose|approve|reject|next|claim|arm|resume|finish|recover|block|unblock.',
     );
     return 2;
   }
@@ -642,13 +708,14 @@ export async function run(args, ctx) {
       let result;
       const now = new Date();
       if (action === 'list') {
-        result = boardView(currentBoard(repo, tasks.project), { now });
+        result = boardView(currentBoard(repo, tasks.project), { now, staleHours: tasks.staleHours });
       }
       else if (action === 'revise') result = revise(args, repo, tasks);
       else if (action === 'propose') result = propose(args, repo, tasks);
       else if (action === 'approve') result = approve(args, repo, tasks);
       else if (action === 'reject') result = reject(args, repo, tasks);
       else if (action === 'next') result = nextTask(args, ctx, repo, tasks);
+      else if (action === 'claim') result = claimById(args, ctx, repo, tasks);
       else if (action === 'arm') result = arm(args, ctx, repo, tasks);
       else if (action === 'resume') result = resume(args, ctx, repo, tasks);
       else if (action === 'finish') result = finish(args, ctx, repo, tasks);
@@ -664,10 +731,15 @@ export async function run(args, ctx) {
       }
       else result = setImpediment(args, repo, tasks, action === 'block');
 
-      print(action === 'list' && !args.json ? formatList(currentBoard(repo, tasks.project), now) : result, args.json);
+      print(action === 'list' && !args.json ? formatList(currentBoard(repo, tasks.project), { now, staleHours: tasks.staleHours }) : result, args.json);
       return 0;
     });
   } catch (error) {
+    if (error instanceof TaskRefusal) {
+      console.error(`${error.code}: ${error.message}`);
+      if (args.json) print({ refused: { code: error.code, message: error.message } }, true);
+      return 2;
+    }
     console.error(error.message);
     return error.name === 'LedgerConflictError' ? 1 : 2;
   }

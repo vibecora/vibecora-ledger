@@ -4,9 +4,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 
-import { runCli, tmpRepoWithRemote } from './helpers.mjs';
+import { CLI, runCli, tmpRepoWithRemote } from './helpers.mjs';
 
 const agentArgs = (id) => ['--agent-type', 'codex', '--agent-id', id];
 
@@ -452,6 +452,7 @@ test('task resume transfere o claim e restaura em worktree isolada', () => {
   const resumed = runCli(fixture.consumer.dir, [
     'task',
     'resume',
+    '--approval-ref', 'test:transfer', '--approval-summary', 'pode assumir',
     '--claim',
     'task-a',
     ...agentArgs('agent-b'),
@@ -727,5 +728,116 @@ test('revise de tarefa autorizada declara o tipo, e escopo exige aprovação', (
     assert.equal(scoped.kind, 'scope');
     assert.equal(scoped.approval.ref, 'test:scope');
     assert.match(git(fixture.bare, 'show', 'main:projects/chat-vibecora/BOARD.md'), /Última revisão: scope/);
+  } finally { fixture.cleanup(); }
+});
+
+function approvedQueue(fixture, ...tasks) {
+  for (const [index, [id, dependencies]] of tasks.entries()) {
+    const { proposalId } = JSON.parse(propose(fixture.consumer, id, index + 1, dependencies).out);
+    assert.equal(runCli(fixture.consumer.dir, ['task', 'approve', proposalId,
+      '--approval-ref', 'test:ok', '--approval-summary', 'aprovado']).code, 0);
+  }
+}
+
+function setTasks(fixture, values) {
+  const config = JSON.parse(fixture.consumer.read('.agents/handoff.config.json'));
+  Object.assign(config.tasks, values);
+  fixture.consumer.write('.agents/handoff.config.json', JSON.stringify(config));
+}
+
+const taskAs = (fixture, agent, ...args) =>
+  runCli(fixture.consumer.dir, ['task', ...args, ...agentArgs(agent), '--json']);
+
+test('claim por id escolhe ou recusa com código, sem mudar a fila', () => {
+  const fixture = setup();
+  try {
+    approvedQueue(fixture, ['primeira'], ['segunda'], ['presa', ['primeira']], ['impedida']);
+    assert.equal(taskAs(fixture, 'a', 'block', '--task-id', 'impedida', '--reason', 'falta algo').code, 0);
+    const head = () => git(fixture.bare, 'rev-parse', 'main');
+    const before = head();
+    for (const [code, ...args] of [
+      ['USE_CLAIM', 'next', '--task-id', 'segunda'],
+      ['NOT_FOUND', 'claim', '--task-id', 'nenhuma'],
+      ['DEPENDENCY', 'claim', '--task-id', 'presa'],
+      ['IMPEDED', 'claim', '--task-id', 'impedida'],
+      ['REASON_REQUIRED', 'claim', '--task-id', 'segunda'],
+    ]) {
+      const refused = taskAs(fixture, 'a', ...args);
+      assert.equal(refused.code, 2);
+      assert.equal(JSON.parse(refused.out).refused.code, code);
+    }
+    assert.equal(head(), before);
+
+    const claimed = taskAs(fixture, 'a', 'claim', '--task-id', 'segunda', '--reason', 'não usa o aparelho');
+    assert.equal(claimed.code, 0, claimed.err);
+    const result = JSON.parse(claimed.out);
+    assert.deepEqual(result.choice, { reason: 'não usa o aparelho', ahead: 'primeira' });
+    assert.equal(result.task.status, 'active');
+    assert.equal(result.task.owner.id, 'a');
+    const list = JSON.parse(runCli(fixture.consumer.dir, ['task', 'list', '--json']).out);
+    assert.deepEqual(list.priorities.map((task) => task.id), ['primeira', 'segunda', 'presa', 'impedida']);
+    assert.equal(JSON.parse(taskAs(fixture, 'a', 'claim', '--task-id', 'segunda').out).refused.code, 'ALREADY_YOURS');
+    assert.equal(taskAs(fixture, 'b', 'claim', '--task-id', 'primeira').code, 0); // a primeira dispensa motivo
+  } finally { fixture.cleanup(); }
+});
+
+test('tarefa de outro só é assumida se parada ou com aprovação, e a perda fica registrada', () => {
+  const fixture = setup();
+  try {
+    approvedQueue(fixture, ['tarefa']);
+    assert.equal(taskAs(fixture, 'a', 'next', '--quota-remaining', '80').code, 0);
+    const take = (agent, ...extra) => taskAs(fixture, agent, 'claim', '--task-id', 'tarefa', ...extra);
+    const code = (result) => JSON.parse(result.out).refused?.code;
+
+    assert.equal(code(take('b')), 'OWNER_ACTIVE');
+    const approved = JSON.parse(take('b', '--approval-ref', 'test:troca', '--approval-summary', 'b assume').out);
+    assert.equal(approved.claimEpoch, 2);
+    assert.equal(approved.takeover.basis, 'approval');
+    assert.equal(approved.takeover.material, 'none');
+    assert.deepEqual(approved.takeover.from, { agent: { type: 'codex', id: 'a' }, claimEpoch: 1 });
+
+    setTasks(fixture, { staleHours: 0 });
+    assert.match(runCli(fixture.consumer.dir, ['task', 'list']).out, /parada desde/);
+    const stale = JSON.parse(take('c').out);
+    assert.equal(stale.takeover.basis, 'stale');
+    assert.equal(stale.task.owner.id, 'c');
+
+    // Esperar o condutor não é abandono.
+    assert.equal(taskAs(fixture, 'c', 'block', '--task-id', 'tarefa', '--reason', 'espera').code, 0);
+    assert.equal(code(take('d')), 'OWNER_ACTIVE');
+    assert.equal(taskAs(fixture, 'c', 'unblock', '--task-id', 'tarefa').code, 0);
+
+    assert.equal(taskAs(fixture, 'c', 'arm', '--claim-epoch', '3').code, 0);
+    assert.equal(code(take('d')), 'USE_RESUME');
+    assert.equal(JSON.parse(take('d', '--without-checkpoint').out).takeover.material, 'discarded');
+    const [item] = JSON.parse(runCli(fixture.consumer.dir, ['task', 'resume', '--json']).out).resumable;
+    assert.deepEqual(item.checkpointFrom, { claimEpoch: 3, agent: { type: 'codex', id: 'c' }, current: false });
+
+    setTasks(fixture, { staleHours: 72 });
+    const resumed = taskAs(fixture, 'e', 'resume', '--claim', 'tarefa',
+      '--destination', path.join(fixture.root, 'nao-criada'));
+    assert.equal(code(resumed), 'OWNER_ACTIVE');
+    assert.equal(fs.existsSync(path.join(fixture.root, 'nao-criada')), false);
+  } finally { fixture.cleanup(); }
+});
+
+test('dois pedidos simultâneos pela tarefa parada deixam um titular só', async () => {
+  const fixture = setup();
+  try {
+    approvedQueue(fixture, ['tarefa']);
+    assert.equal(taskAs(fixture, 'a', 'next', '--quota-remaining', '80').code, 0);
+    setTasks(fixture, { staleHours: 1 });
+    const take = (agent) => new Promise((resolve) => {
+      execFile('node', [CLI, 'task', 'claim', '--task-id', 'tarefa', ...agentArgs(agent),
+        '--approval-ref', 'test:x', '--approval-summary', 'sim', '--json'],
+      { cwd: fixture.consumer.dir }, (error) => resolve(error ? error.code : 0));
+    });
+    const codes = await Promise.all([take('b'), take('c')]);
+    const events = git(fixture.bare, 'show', 'main:projects/chat-vibecora/events.jsonl')
+      .split('\n').map((line) => JSON.parse(line)).filter((event) => event.type === 'task_claimed');
+    // Cada sucesso é uma época própria; quem perdeu a corrida recebe conflito.
+    assert.deepEqual(events.map((event) => event.claimEpoch), events.map((_, index) => index + 1));
+    assert.equal(events.length, 1 + codes.filter((code) => code === 0).length);
+    assert.ok(codes.includes(0));
   } finally { fixture.cleanup(); }
 });

@@ -7,6 +7,10 @@ import {
   shortAgentRef,
 } from './agentIdentity.mjs';
 import { validateCandidate } from './candidate.mjs';
+import { isStale } from './takeover.mjs';
+
+// Eventos sobre a tarefa que não são trabalho do titular atual.
+const NOT_ACTIVITY = new Set(['task_origin_recorded', 'task_alternate_candidate']);
 
 const TASK_STATES = new Set([
   'draft',
@@ -246,10 +250,16 @@ export function reduceTaskEvents(events, { project = 'unknown' } = {}) {
         agent,
         claimEpoch: event.claimEpoch,
         at: event.at,
+        ...(event.choice ? { choice: event.choice } : {}),
+        ...(event.takeover ? { takeover: event.takeover } : {}),
       });
     } else if (event.type === 'checkpoint_armed') {
       const task = requireTask(board, event.taskId);
-      task.checkpoint = { ...event.checkpoint, at: event.at };
+      // Sem o campo (anterior à 0.7): captura em tarefa ativa é do claim vigente;
+      // antes disso, é a que acompanha o claim gravado logo depois.
+      const claimEpoch = event.checkpoint.claimEpoch ??
+        (task.status === 'active' ? task.claimEpoch : task.claimEpoch + 1);
+      task.checkpoint = { ...event.checkpoint, claimEpoch, at: event.at };
     } else if (event.type === 'task_ready') {
       const task = requireTask(board, event.taskId);
       const agent = normalizeAgentIdentity(event.agent);
@@ -318,6 +328,9 @@ export function reduceTaskEvents(events, { project = 'unknown' } = {}) {
     } else {
       throw new Error(`Tipo de evento desconhecido: ${event.type}.`);
     }
+
+    const touched = board.tasks[event.taskId];
+    if (touched && event.at && !NOT_ACTIVITY.has(event.type)) touched.lastActivityAt = event.at;
   }
 
   return board;
@@ -346,13 +359,14 @@ function withAge(task, now) {
   return { ...task, ageDays: taskAgeDays(task.origin, now) };
 }
 
-export function boardView(board, { now = null } = {}) {
+export function boardView(board, { now = null, staleHours } = {}) {
   const priorities = board.queue.map((id, index) => {
     const task = board.tasks[id];
     return withAge({
       rank: index + 1,
       ...task,
       blockers: taskBlockers(board, task),
+      ...(now && isStale(task, { now, staleHours }) ? { stale: true } : {}),
     }, now);
   });
   const nextExecutable = priorities.find(

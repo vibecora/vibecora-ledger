@@ -5,6 +5,14 @@
 - **Quebra na escrita:** `task revise` que muda objetivo ou aceite de tarefa
   aprovada ou ativa exige `--kind editorial|scope`; `scope` exige
   `--approval-ref`. Só acrescenta um campo ao evento: leitores 0.6.0 seguem lendo.
+- `task claim --task-id` escolhe por id; fora da ordem, pede `--reason`.
+- Tarefa ativa sem evento há `tasks.staleHours` (72) aparece como parada.
+- **Quebra:** assumir tarefa de outro titular, também por `task resume`, exige
+  que ela esteja parada ou `--approval-ref`. Sem checkpoint, agora é possível, e
+  a perda fica registrada em `takeover`.
+- **Quebra:** `task next --task-id` é recusado; antes o id era ignorado.
+- `task resume` informa de que claim veio o checkpoint.
+- Recusas de seleção e posse trazem código estável.
 - Os testes não herdam mais a identidade do agente que os executa.
 
 ## 0.6.0 — candidato local

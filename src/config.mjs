@@ -40,6 +40,8 @@ export const DEFAULT_CONFIG = {
     delegationRefs: [],
     thresholdPercent: 20,
     measurementCacheMinutes: 15,
+    // Horas sem evento até uma tarefa ativa e sem impedimento contar como parada.
+    staleHours: 72,
     maxCheckpointBytes: 25 * 1024 * 1024,
     keyEnv: 'VIBE_CORA_TASK_KEY',
     keyFile: null,
