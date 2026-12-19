@@ -34,7 +34,8 @@ export const DEFAULT_CONFIG = {
     project: null,
     ledger: null,
     branch: 'main',
-    conductor: '@rafaspol',
+    // Quem decide. Sem valor, aprovar e recusar pedem a definição.
+    conductor: null,
     // Referências de delegação permanente do condutor. Uma aprovação que cita
     // uma delas é classificada como `delegation`, e não como conversa.
     delegationRefs: [],

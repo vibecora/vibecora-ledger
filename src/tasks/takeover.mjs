@@ -1,4 +1,5 @@
 import { shortAgentRef } from './agentIdentity.mjs';
+import { isReleased } from './impediment.mjs';
 import { TaskRefusal } from './refusal.mjs';
 
 // Parada = ativa, sem impedimento e sem evento próprio há `staleHours`. Quem
@@ -23,15 +24,16 @@ export function checkpointOrigin(task) {
   };
 }
 
-// O fundamento para tirar a tarefa de outro titular: aprovação citada ou
-// abandono medido. `material` diz o que o sucessor recebe.
+// O fundamento para tirar a tarefa de outro titular: aprovação citada,
+// devolução pelo titular ou abandono medido. `material` diz o que o sucessor recebe.
 export function takeoverRecord(task, { now, staleHours, approval, material }) {
-  if (!approval && !isStale(task, { now, staleHours })) {
+  const released = isReleased(task);
+  if (!approval && !released && !isStale(task, { now, staleHours })) {
     throw new TaskRefusal('OWNER_ACTIVE',
       `${task.id} está com ${shortAgentRef(task.owner)} e não está parada; cite --approval-ref para assumir.`);
   }
   return {
-    basis: approval ? 'approval' : 'stale',
+    basis: approval ? 'approval' : released ? 'released' : 'stale',
     from: { agent: task.owner, claimEpoch: task.claimEpoch },
     lastActivityAt: task.lastActivityAt,
     material,

@@ -10,6 +10,11 @@ export const REFUSALS = Object.freeze({
   IMPEDED: 'IMPEDED',
   REASON_REQUIRED: 'REASON_REQUIRED',
   OWNER_ACTIVE: 'OWNER_ACTIVE',
+  NOT_YOURS: 'NOT_YOURS',
+  CODE_REQUIRED: 'CODE_REQUIRED',
+  // Sem código próprio: entrada ou estado inválido, e disputa na gravação.
+  INVALID: 'INVALID',
+  CONFLICT: 'CONFLICT',
 });
 
 export class TaskRefusal extends Error {

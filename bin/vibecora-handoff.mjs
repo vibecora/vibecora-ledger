@@ -34,6 +34,9 @@ Opções gerais:
   --result <r>      finalize: result do run_completed (success|failed|partial|unknown)
   --recorded-at <iso>  new: recorded_at explícito (default: agora, em UTC)
   --agent-type <tipo> --agent-id <id>  identidade para ações de tarefa
+  --waiting conductor  task list: só o que espera decisão ou ação do condutor
+  --code <CÓDIGO>   task block: CONDUCTOR|DEPENDENCY|ENVIRONMENT|EXTERNAL|RELEASED
+                    (RELEASED devolve a tarefa para outro agente assumir)
   --without-checkpoint  task claim: assume tarefa parada sem restaurar a cópia salva
   --kind editorial|scope  task revise: obrigatório ao mudar objetivo ou aceite
                     de tarefa aprovada; scope exige --approval-ref
@@ -58,6 +61,8 @@ function parseArgs(argv) {
     ['--suggested-rank', 'suggestedRank'],
     ['--roadmap-ref', 'roadmapRef'],
     ['--reason', 'reason'],
+    ['--code', 'code'],
+    ['--waiting', 'waiting'],
     ['--consequence', 'consequence'],
     ['--approval-ref', 'approvalRef'],
     ['--approval-summary', 'approvalSummary'],

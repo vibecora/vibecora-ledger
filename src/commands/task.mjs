@@ -18,7 +18,8 @@ import {
   withLedger,
 } from '../tasks/ledger.mjs';
 import { boardView, proposalImpact, taskBlockers, rejectionSummary, revisionSummary } from '../tasks/reducer.mjs';
-import { TaskRefusal } from '../tasks/refusal.mjs';
+import { IMPEDIMENTS, isReleased, waitingConductor } from '../tasks/impediment.mjs';
+import { REFUSALS, TaskRefusal } from '../tasks/refusal.mjs';
 import { checkpointOrigin, takeoverRecord } from '../tasks/takeover.mjs';
 import { approvalNote, approvalProvenance } from '../tasks/approvalProvenance.mjs';
 import { readMeasurement, resourceDecision } from '../tasks/measurements.mjs';
@@ -90,6 +91,8 @@ function originSummary(task) {
 
 function formatList(board, { now = new Date(), staleHours } = {}) {
   const view = boardView(board, { now, staleHours });
+  const impediment = ({ blockers }) =>
+    blockers.impediment && `${blockers.code ? `${blockers.code}: ` : ''}${blockers.impediment}`;
   const lines = [`TAREFAS — ${view.project}`, ''];
   lines.push('Fila aprovada:');
   if (view.priorities.length === 0) lines.push('  vazia');
@@ -97,7 +100,7 @@ function formatList(board, { now = new Date(), staleHours } = {}) {
     const blocker = task.blockers.blocked
       ? ` · bloqueada por ${[
           ...task.blockers.dependencies,
-          task.blockers.impediment,
+          impediment(task),
         ].filter(Boolean).join(', ')}`
       : '';
     const note = approvalNote(task.approval);
@@ -119,9 +122,15 @@ function formatList(board, { now = new Date(), staleHours } = {}) {
     lines.push(
       `  ${task.rank}. ${task.id} — ${[
         ...task.blockers.dependencies.map((id) => `depende de ${id}`),
-        task.blockers.impediment,
+        impediment(task),
       ].filter(Boolean).join('; ')}`,
     );
+  }
+  if (view.takeable.length) {
+    lines.push('', 'Podem ser assumidas (task resume --claim com cópia; task claim sem):');
+    for (const { id, basis, checkpoint } of view.takeable) {
+      lines.push(`  ${id} — ${basis === 'released' ? 'devolvida' : 'parada'}, ${checkpoint ? 'com' : 'sem'} cópia`);
+    }
   }
   lines.push('', 'Mudanças sugeridas:');
   if (view.suggestedChanges.length === 0) lines.push('  sem mudança sugerida');
@@ -151,6 +160,14 @@ function formatList(board, { now = new Date(), staleHours } = {}) {
   for (const proposal of view.rejectedProposals) {
     lines.push(`  ${proposal.id}: ${rejectionSummary(proposal)}`);
   }
+  return lines.join('\n');
+}
+
+function formatWaiting({ proposals, tasks, uncoded }) {
+  const lines = [`Esperam o condutor: ${proposals.length + tasks.length}`];
+  for (const { id, kind, title } of proposals) lines.push(`  decidir ${id}: ${kind} — ${title}`);
+  for (const { id, reason, since } of tasks) lines.push(`  ${id} (${since.slice(0, 10)}): ${reason}`);
+  if (uncoded.length) lines.push(`Impedimento antigo sem código: ${uncoded.join(', ')}`);
   return lines.join('\n');
 }
 
@@ -228,7 +245,7 @@ function propose(args, repo, tasks) {
     impact,
     approvalRequired: true,
     ...(event.agent ? { origin: { at: event.at, agent: event.agent } } : {}),
-    message: `Peça aprovação de @rafaspol para ${proposalId}; a fila vigente não mudou.`,
+    message: `Peça aprovação de ${tasks.conductor || 'quem conduz o projeto'} para ${proposalId}; a fila vigente não mudou.`,
   };
 }
 
@@ -244,7 +261,7 @@ function approve(args, repo, tasks) {
   // condutor.
   const event = newEvent('proposal_approved', {
     proposalId,
-    approvedBy: tasks.conductor || '@rafaspol',
+    approvedBy: required(tasks.conductor, 'tasks.conductor'),
     approvalRef,
     ...approvalProvenance({
       ref: approvalRef,
@@ -275,7 +292,7 @@ function reject(args, repo, tasks) {
   }
   const event = newEvent('proposal_rejected', {
     proposalId,
-    rejectedBy: tasks.conductor || '@rafaspol',
+    rejectedBy: required(tasks.conductor, 'tasks.conductor'),
     rejectionRef: required(args.rejectionRef, '--rejection-ref'),
     reason: required(args.reason, '--reason'),
   });
@@ -407,6 +424,11 @@ function claimById(args, ctx, repo, tasks) {
   });
 }
 
+// Assumir a tarefa devolvida encerra a devolução.
+function reclaimEvents(task, agent) {
+  return isReleased(task) ? [newEvent('task_impediment_cleared', { taskId: task.id, agent })] : [];
+}
+
 function claimTask(args, ctx, repo, tasks, task, agent, record = {}) {
   const measurement = readMeasurement({
     args,
@@ -417,7 +439,7 @@ function claimTask(args, ctx, repo, tasks, task, agent, record = {}) {
   });
   const decision = resourceDecision(measurement, tasks.thresholdPercent);
   const claimEpoch = task.claimEpoch + 1;
-  const events = [];
+  const events = reclaimEvents(task, agent);
   const files = [];
   let armed = null;
   if (decision.arm) {
@@ -506,12 +528,23 @@ function setImpediment(args, repo, tasks, blocked) {
   const board = currentBoard(repo, tasks.project);
   const task = board.tasks[taskId];
   if (!task) throw new Error(`Tarefa inexistente: ${taskId}.`);
-  const event = blocked
-    ? newEvent('task_impeded', {
-        taskId,
-        reason: required(args.reason, '--reason'),
-      })
-    : newEvent('task_impediment_cleared', { taskId });
+  const agent = optionalAgent(args);
+  if (blocked && !Object.hasOwn(IMPEDIMENTS, args.code || '')) {
+    throw new TaskRefusal('CODE_REQUIRED', `Informe --code ${Object.keys(IMPEDIMENTS).join('|')}.`);
+  }
+  if (blocked && args.code === 'RELEASED' &&
+      !(task.status === 'active' && sameAgent(task.owner, agent))) {
+    throw new TaskRefusal('NOT_YOURS', `Só o titular devolve ${taskId}.`);
+  }
+  const event = newEvent(blocked ? 'task_impeded' : 'task_impediment_cleared', {
+    taskId,
+    // O texto sempre existe: leitores 0.6.0 não conhecem o código.
+    ...(blocked ? {
+      code: args.code,
+      reason: args.reason || task.impediment?.reason || IMPEDIMENTS[args.code],
+    } : {}),
+    ...(agent ? { agent } : {}),
+  });
   append({
     repo,
     tasks,
@@ -521,7 +554,8 @@ function setImpediment(args, repo, tasks, blocked) {
   return {
     taskId,
     blocked,
-    reason: blocked ? event.reason : null,
+    code: event.code || null,
+    reason: event.reason || null,
   };
 }
 
@@ -556,6 +590,7 @@ function resume(args, ctx, repo, tasks) {
       repo,
       tasks,
       events: [
+        ...reclaimEvents(task, agent),
         newEvent('task_claimed', {
           taskId: task.id,
           agent,
@@ -703,10 +738,18 @@ export async function run(args, ctx) {
     return 2;
   }
   try {
+    if (args.waiting !== undefined && (action !== 'list' || args.waiting !== 'conductor')) {
+      throw new Error('Use task list --waiting conductor.');
+    }
     const tasks = taskConfig(ctx.config);
     return await withLedger(tasks, async (repo) => {
       let result;
       const now = new Date();
+      if (args.waiting) {
+        result = waitingConductor(currentBoard(repo, tasks.project));
+        print(args.json ? result : formatWaiting(result), args.json);
+        return 0;
+      }
       if (action === 'list') {
         result = boardView(currentBoard(repo, tasks.project), { now, staleHours: tasks.staleHours });
       }
@@ -735,12 +778,11 @@ export async function run(args, ctx) {
       return 0;
     });
   } catch (error) {
-    if (error instanceof TaskRefusal) {
-      console.error(`${error.code}: ${error.message}`);
-      if (args.json) print({ refused: { code: error.code, message: error.message } }, true);
-      return 2;
-    }
-    console.error(error.message);
-    return error.name === 'LedgerConflictError' ? 1 : 2;
+    const conflict = error.name === 'LedgerConflictError';
+    const refusal = error instanceof TaskRefusal;
+    const code = refusal ? error.code : conflict ? REFUSALS.CONFLICT : REFUSALS.INVALID;
+    console.error(refusal ? `${code}: ${error.message}` : error.message);
+    if (args.json) print({ refused: { code, message: error.message } }, true);
+    return conflict ? 1 : 2;
   }
 }

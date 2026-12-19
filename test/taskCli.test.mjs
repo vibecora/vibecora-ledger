@@ -46,6 +46,7 @@ function setup() {
         enabled: true,
         project: 'chat-vibecora',
         ledger: bare,
+        conductor: '@rafaspol',
         cacheDir: path.join(root, 'cache'),
         keyFile,
       },
@@ -521,6 +522,7 @@ test('task block e unblock registram impedimento sem mudar a posição', () => {
   const blocked = runCli(fixture.consumer.dir, [
     'task',
     'block',
+    '--code', 'EXTERNAL',
     '--task-id',
     'task-a',
     '--reason',
@@ -752,7 +754,7 @@ test('claim por id escolhe ou recusa com código, sem mudar a fila', () => {
   const fixture = setup();
   try {
     approvedQueue(fixture, ['primeira'], ['segunda'], ['presa', ['primeira']], ['impedida']);
-    assert.equal(taskAs(fixture, 'a', 'block', '--task-id', 'impedida', '--reason', 'falta algo').code, 0);
+    assert.equal(taskAs(fixture, 'a', 'block', '--task-id', 'impedida', '--code', 'CONDUCTOR', '--reason', 'falta algo').code, 0);
     const head = () => git(fixture.bare, 'rev-parse', 'main');
     const before = head();
     for (const [code, ...args] of [
@@ -803,7 +805,7 @@ test('tarefa de outro só é assumida se parada ou com aprovação, e a perda fi
     assert.equal(stale.task.owner.id, 'c');
 
     // Esperar o condutor não é abandono.
-    assert.equal(taskAs(fixture, 'c', 'block', '--task-id', 'tarefa', '--reason', 'espera').code, 0);
+    assert.equal(taskAs(fixture, 'c', 'block', '--task-id', 'tarefa', '--code', 'CONDUCTOR', '--reason', 'espera').code, 0);
     assert.equal(code(take('d')), 'OWNER_ACTIVE');
     assert.equal(taskAs(fixture, 'c', 'unblock', '--task-id', 'tarefa').code, 0);
 
@@ -839,5 +841,65 @@ test('dois pedidos simultâneos pela tarefa parada deixam um titular só', async
     assert.deepEqual(events.map((event) => event.claimEpoch), events.map((_, index) => index + 1));
     assert.equal(events.length, 1 + codes.filter((code) => code === 0).length);
     assert.ok(codes.includes(0));
+  } finally { fixture.cleanup(); }
+});
+
+test('impedimento exige código da lista, e a lista do condutor mostra só o que é dele', () => {
+  const fixture = setup();
+  try {
+    approvedQueue(fixture, ['decidir'], ['aparelho'], ['livre']);
+    assert.equal(propose(fixture.consumer, 'nova', 4).code, 0);
+    const refused = (...args) => JSON.parse(taskAs(fixture, 'a', 'block', '--task-id', 'decidir', ...args).out).refused.code;
+    assert.equal(refused('--reason', 'só texto'), 'CODE_REQUIRED');
+    assert.equal(refused('--code', 'toString'), 'CODE_REQUIRED');
+    assert.equal(refused('--code', 'RELEASED'), 'NOT_YOURS');
+
+    assert.equal(taskAs(fixture, 'a', 'block', '--task-id', 'decidir', '--code', 'CONDUCTOR', '--reason', 'escolher o preço').code, 0);
+    assert.equal(taskAs(fixture, 'a', 'block', '--task-id', 'aparelho', '--code', 'ENVIRONMENT').code, 0);
+    const waiting = JSON.parse(runCli(fixture.consumer.dir, ['task', 'list', '--waiting', 'conductor', '--json']).out);
+    assert.deepEqual(waiting.tasks.map(({ id, reason }) => [id, reason]), [['decidir', 'escolher o preço']]);
+    assert.deepEqual(waiting.proposals.map(({ taskId }) => taskId), ['nova']);
+    assert.deepEqual(waiting.uncoded, []);
+    const text = runCli(fixture.consumer.dir, ['task', 'list', '--waiting', 'conductor']).out;
+    assert.match(text, /Esperam o condutor: 2/);
+    assert.doesNotMatch(text, /aparelho|livre/);
+    assert.match(runCli(fixture.consumer.dir, ['task', 'list']).out, /ENVIRONMENT: falta ambiente/);
+
+    // Trocar o código conserva o texto que já estava lá.
+    const recoded = JSON.parse(taskAs(fixture, 'a', 'block', '--task-id', 'decidir', '--code', 'EXTERNAL').out);
+    assert.deepEqual([recoded.code, recoded.reason], ['EXTERNAL', 'escolher o preço']);
+    assert.equal(JSON.parse(taskAs(fixture, 'a', 'block', '--task-id', 'nenhuma', '--code', 'EXTERNAL').out).refused.code, 'INVALID');
+  } finally { fixture.cleanup(); }
+});
+
+test('titular devolve a tarefa e outro assume na hora, sem aprovação nem espera', () => {
+  const fixture = setup();
+  try {
+    approvedQueue(fixture, ['tarefa']);
+    assert.equal(taskAs(fixture, 'a', 'next', '--quota-remaining', '80').code, 0);
+    const release = (agent) => taskAs(fixture, agent, 'block', '--task-id', 'tarefa', '--code', 'RELEASED', '--reason', 'cota');
+    assert.equal(JSON.parse(release('b').out).refused.code, 'NOT_YOURS');
+    assert.equal(release('a').code, 0);
+    const list = () => JSON.parse(runCli(fixture.consumer.dir, ['task', 'list', '--json']).out);
+    assert.deepEqual(list().takeable, [{ id: 'tarefa', basis: 'released', checkpoint: false }]);
+    const taken = JSON.parse(taskAs(fixture, 'b', 'claim', '--task-id', 'tarefa').out);
+    assert.equal(taken.takeover.basis, 'released');
+    assert.equal(taken.task.owner.id, 'b');
+    assert.equal(taken.task.impediment, null);
+    assert.deepEqual(list().takeable, []);
+  } finally { fixture.cleanup(); }
+});
+
+test('sem condutor configurado, aprovar pede a definição e nada é gravado', () => {
+  const fixture = setup();
+  try {
+    const { proposalId } = JSON.parse(propose(fixture.consumer, 'tarefa', 1).out);
+    const before = git(fixture.bare, 'rev-parse', 'main');
+    setTasks(fixture, { conductor: null });
+    const refused = runCli(fixture.consumer.dir, ['task', 'approve', proposalId,
+      '--approval-ref', 'test:ok', '--approval-summary', 'sim']);
+    assert.equal(refused.code, 2);
+    assert.match(refused.err, /tasks\.conductor/);
+    assert.equal(git(fixture.bare, 'rev-parse', 'main'), before);
   } finally { fixture.cleanup(); }
 });

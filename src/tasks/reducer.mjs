@@ -7,6 +7,7 @@ import {
   shortAgentRef,
 } from './agentIdentity.mjs';
 import { validateCandidate } from './candidate.mjs';
+import { isReleased } from './impediment.mjs';
 import { isStale } from './takeover.mjs';
 
 // Eventos sobre a tarefa que não são trabalho do titular atual.
@@ -320,6 +321,8 @@ export function reduceTaskEvents(events, { project = 'unknown' } = {}) {
       task.impediment = {
         reason: event.reason,
         at: event.at,
+        ...(event.code ? { code: event.code } : {}),
+        ...(event.agent ? { agent: normalizeAgentIdentity(event.agent) } : {}),
       };
     } else if (event.type === 'task_impediment_cleared') {
       const task = requireTask(board, event.taskId);
@@ -343,6 +346,7 @@ export function taskBlockers(board, task) {
   return {
     dependencies,
     impediment: task.impediment?.reason || null,
+    ...(task.impediment?.code ? { code: task.impediment.code } : {}),
     blocked: dependencies.length > 0 || Boolean(task.impediment),
   };
 }
@@ -395,6 +399,14 @@ export function boardView(board, { now = null, staleHours } = {}) {
     lastEventAt: board.lastEventAt,
     priorities,
     nextExecutable: nextExecutable || null,
+    // Tarefas de outro titular que podem ser assumidas sem nova aprovação.
+    ...(now ? {
+      takeable: priorities.filter((task) => task.stale || isReleased(task)).map((task) => ({
+        id: task.id,
+        basis: isReleased(task) ? 'released' : 'stale',
+        checkpoint: Boolean(task.checkpoint),
+      })),
+    } : {}),
     blockedPriorities: priorities.filter((task) => task.blockers.blocked),
     drafts,
     pendingProposals,

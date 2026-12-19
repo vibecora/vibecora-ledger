@@ -13,6 +13,11 @@
 - **Quebra:** `task next --task-id` é recusado; antes o id era ignorado.
 - `task resume` informa de que claim veio o checkpoint.
 - Recusas de seleção e posse trazem código estável.
+- **Quebra:** `task block` exige `--code` de uma lista fechada; `--reason` virou
+  complemento. `RELEASED` devolve a tarefa para outro agente assumir.
+- `task list --waiting conductor` mostra só o que espera o condutor.
+- Toda recusa com `--json` traz `refused.code`.
+- **Quebra:** `tasks.conductor` não tem mais valor padrão.
 - Os testes não herdam mais a identidade do agente que os executa.
 
 ## 0.6.0 — candidato local

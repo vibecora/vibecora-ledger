@@ -55,7 +55,7 @@ Quem espera algo registra `task block`, e não conta como parado. Não há sinal
 periódico: checkpoint, revisão e bloqueio já são atividade.
 
 Tirar a tarefa de outro titular, por `claim` ou por `resume`, exige que ela
-esteja parada ou `--approval-ref` (com `--approval-summary`, quando conversa).
+esteja parada, devolvida (`task block --code RELEASED`) ou `--approval-ref` (com `--approval-summary`, quando conversa).
 O claim guarda `takeover`: base, titular e época anteriores, última atividade e
 o material recebido:
 
@@ -165,7 +165,22 @@ calcula a idade em dias completos a partir da origem, sem reordenar ou remover:
 antiguidade só pode motivar uma proposta sujeita à aprovação normal.
 
 Um impedimento factual é registrado com
-`task block --task-id <id> --reason <motivo>` e removido com `task unblock`.
+`task block --task-id <id> --code <CÓDIGO> [--reason <complemento>]` e removido
+com `task unblock`. O código é o que os agentes leem:
+
+| `--code` | Significa |
+|---|---|
+| `CONDUCTOR` | espera decisão ou ação do condutor |
+| `DEPENDENCY` | depende de outra tarefa |
+| `ENVIRONMENT` | falta ambiente, acesso ou aparelho |
+| `EXTERNAL` | espera um terceiro |
+| `RELEASED` | o titular devolve a tarefa ativa; outro agente assume sem aprovação |
+
+`task list --waiting conductor` mostra só propostas pendentes e tarefas
+`CONDUCTOR`. Impedimento gravado antes da 0.7 não tem código e sai em `uncoded`;
+repetir `task block` só com `--code` o classifica e conserva o texto.
+`takeable`, em `task list --json`, traz as tarefas paradas ou devolvidas.
+
 Isso não muda a posição da tarefa.
 
 ## Estados
