@@ -107,3 +107,66 @@ test('candidate repository binding rejects unrelated remotes and push-only match
       candidate: { ...f.task.candidate, project: 'wrong' } } }), /divergente/);
   } finally { f.repo.cleanup(); other.cleanup(); }
 });
+
+test('entrega de vários commits só conclui inteira: commit a commit ou squash fiel', () => {
+  const f = fixture();
+  try {
+    const { git, write } = f.repo;
+    const first = f.commit;
+    write('second.txt', 'second part\n');
+    git('add', '.');
+    git('commit', '-qm', 'second');
+    const last = git('rev-parse', 'HEAD');
+    const task = { id: 't', candidateCommit: last }; // legado, sem metadado algum
+    const verify = () => f.verify({ task, integratedCommit: git('rev-parse', 'main'), evidenceRef: 'review:x' });
+    const incomplete = { code: 'INCOMPLETE_DELIVERY', message: /1 de 2 commits/ };
+
+    advanceMain(f.repo);
+    const clean = git('rev-parse', 'HEAD');
+    git('cherry-pick', last);
+    assert.throws(verify, incomplete); // só B de A+B
+    git('reset', '-q', '--hard', clean);
+    git('cherry-pick', first, last);
+    assert.deepEqual(verify().coverage, { kind: 'commits', commits: 2 });
+
+    git('reset', '-q', '--hard', clean);
+    git('merge', '--squash', 'candidate');
+    git('commit', '-qm', 'squash');
+    const squash = verify();
+    assert.equal(squash.mode, 'patch-equivalent');
+    assert.deepEqual(squash.coverage, { kind: 'squash', commits: 2 });
+
+    git('reset', '-q', '--hard', clean); // squash sem a primeira parte
+    git('merge', '--squash', 'candidate');
+    git('rm', '-qf', 'feature.txt');
+    git('commit', '-qm', 'squash parcial');
+    assert.throws(verify, incomplete);
+
+    git('reset', '-q', '--hard', clean);
+    git('merge', '--no-ff', '-qm', 'merge', first); // A por merge, B por cherry-pick
+    git('cherry-pick', last);
+    assert.deepEqual(verify().coverage, { kind: 'single', commits: 1 });
+  } finally { f.repo.cleanup(); }
+});
+
+test('merge dentro da entrega não é certificado commit a commit', () => {
+  const f = fixture();
+  try {
+    const { git, write } = f.repo;
+    git('checkout', '-qb', 'side', f.base);
+    write('side.txt', 'side\n');
+    git('add', '.');
+    git('commit', '-qm', 'side');
+    const side = git('rev-parse', 'HEAD');
+    git('checkout', '-q', 'candidate');
+    git('merge', '--no-ff', '-qm', 'merge side', 'side');
+    write('last.txt', 'last\n');
+    git('add', '.');
+    git('commit', '-qm', 'last');
+    const last = git('rev-parse', 'HEAD');
+    advanceMain(f.repo);
+    git('cherry-pick', f.commit, side, last);
+    assert.throws(() => f.verify({ task: { id: 't', candidateCommit: last },
+      integratedCommit: git('rev-parse', 'HEAD'), evidenceRef: 'review:x' }), { code: 'INCOMPLETE_DELIVERY' });
+  } finally { f.repo.cleanup(); }
+});

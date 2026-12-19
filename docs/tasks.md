@@ -242,9 +242,19 @@ npx vibecora-handoff task finish --task-id <id> --integrated \
   --integration-main-ref refs/remotes/origin/main
 ```
 
-O commit integrado deve ser ancestral da ref escolhida. Ambos os commits devem
-ter exatamente um pai e diff não vazio; merges, commits raiz, squash de vários
-commits e resolução que altere o patch não são suportados nesse modo.
+O commit integrado deve ser ancestral da ref escolhida, ter exatamente um pai e
+diff não vazio. A comparação cobre a entrega inteira, isto é, todo commit do
+candidato que a main não contém (`integration.coverage`):
+
+| `kind` | O que foi provado |
+|---|---|
+| `single` | um commit, com patch equivalente |
+| `squash` | o commit integrado reproduz o diff inteiro da entrega |
+| `commits` | cada commit tem equivalente na main; informe o do último |
+
+Faltando algum, a recusa é `INCOMPLETE_DELIVERY` e lista os commits. Merge dentro
+da entrega só passa por squash ou por ancestralidade. Resolução que altere o
+patch não é suportada. Vale também para candidatos antigos: a conta sai do Git.
 O comando calcula independentemente `git patch-id --stable` dos diffs binários
 com hashes completos, sem external diff/textconv/renames, e exige igualdade.
 Isso é equivalência segundo patch-id (que normaliza whitespace), não uma

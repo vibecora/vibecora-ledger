@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { validateCandidate, validateRepository } from './candidate.mjs';
+import { TaskRefusal } from './refusal.mjs';
 
 const SHA = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 function git(cwd, args, input) {
@@ -27,10 +28,14 @@ function patchHash(cwd, commit, strict) {
     if (strict) throw new Error('Equivalência exige commits normais com exatamente um pai; merges/root recusados.');
     return null;
   }
+  return diffHash(cwd, parents[1], commit, strict);
+}
+
+function diffHash(cwd, from, to, strict) {
   const diff = git(cwd, ['-c', 'diff.algorithm=myers', '-c', 'diff.indentHeuristic=false',
     'diff', '--no-ext-diff', '--no-textconv', '--binary', '--full-index', '--no-renames',
     '--no-color', '--src-prefix=a/', '--dst-prefix=b/', '--unified=3',
-    parents[1], commit, '--']);
+    from, to, '--']);
   if (!diff) {
     if (strict) throw new Error('Equivalência não aceita diff vazio.');
     return null;
@@ -38,6 +43,31 @@ function patchHash(cwd, commit, strict) {
   const hash = git(cwd, ['patch-id', '--stable'], `${diff}\n`).split(/\s/)[0];
   sha(hash);
   return hash;
+}
+
+// A entrega é tudo o que o candidato tem e a main não. Com um commit só, o
+// patch dele basta. Com vários, ou um squash reproduz o diff inteiro, ou cada
+// commit tem o seu equivalente na main; comparar só o último deixaria passar
+// uma entrega pela metade.
+function deliveryCoverage(cwd, candidate, target, mainTip) {
+  const pending = git(cwd, ['rev-list', '--parents', candidate, `^${mainTip}`])
+    .split('\n').filter(Boolean).map((line) => line.split(' '));
+  if (pending.length <= 1) return { kind: 'single', commits: 1 };
+
+  const base = git(cwd, ['merge-base', mainTip, candidate]);
+  const whole = diffHash(cwd, base, candidate, false);
+  if (whole && whole === patchHash(cwd, target, true)) {
+    return { kind: 'squash', commits: pending.length, patchHash: whole };
+  }
+  const absent = new Set(git(cwd, ['cherry', mainTip, candidate]).split('\n')
+    .filter((line) => line.startsWith('+ ')).map((line) => line.slice(2)));
+  const missing = pending.filter(([commit, ...parents]) => parents.length !== 1 ||
+    (absent.has(commit) && patchHash(cwd, commit, false) !== null)).map(([commit]) => commit);
+  if (missing.length) {
+    throw new TaskRefusal('INCOMPLETE_DELIVERY',
+      `A main não contém ${missing.length} de ${pending.length} commits da entrega: ${missing.map((commit) => commit.slice(0, 12)).join(', ')}. Integre o que falta, ou um squash do conjunto.`);
+  }
+  return { kind: 'commits', commits: pending.length };
 }
 
 export function validateIntegration(integration, candidateCommit) {
@@ -103,7 +133,9 @@ export function verifyIntegration({ cwd, task, project, mainBranch = 'main',
   const target = integratedCommit || task.candidateCommit;
   if (!ancestor(cwd, target, selected.tip)) throw new Error('Commit integrado não é ancestral do main escolhido.');
   const equivalent = integratedCommit !== undefined;
-  const hash = patchHash(cwd, task.candidateCommit, equivalent);
+  const coverage = equivalent
+    ? deliveryCoverage(cwd, task.candidateCommit, target, selected.tip) : null;
+  const hash = coverage?.patchHash || patchHash(cwd, task.candidateCommit, equivalent);
   if (equivalent && hash !== patchHash(cwd, target, true)) {
     throw new Error('Patches do candidato e commit integrado não são equivalentes.');
   }
@@ -112,5 +144,6 @@ export function verifyIntegration({ cwd, task, project, mainBranch = 'main',
     mode: equivalent ? 'patch-equivalent' : 'ancestry',
     mainRef: selected.ref, mainTip: selected.tip, patchHash: hash,
     evidenceRef: evidenceRef || null,
+    ...(coverage ? { coverage: { kind: coverage.kind, commits: coverage.commits } } : {}),
   }, task.candidateCommit);
 }

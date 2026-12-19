@@ -2,6 +2,8 @@
 
 ## 0.7.0 — em preparação
 
+- **Correção:** `finish --integrated --integrated-commit` cobre todos os commits da
+  entrega; antes comparava só o último. Squash fiel passa a ser aceito.
 - **Quebra na escrita:** `task revise` que muda objetivo ou aceite de tarefa
   aprovada ou ativa exige `--kind editorial|scope`; `scope` exige
   `--approval-ref`. Só acrescenta um campo ao evento: leitores 0.6.0 seguem lendo.
