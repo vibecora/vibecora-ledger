@@ -1,6 +1,11 @@
 # Changelog
 
-## 0.7.0 — em preparação
+## [0.7.0] — 2026-12-19
+
+**Compatibilidade:** só acrescenta campos a eventos existentes. Leitores 0.6.0
+leem o ledger gravado por esta versão, e projetos que o compartilham podem
+atualizar em datas diferentes. Para voltar, basta fixar a tag anterior. As
+quebras abaixo são dos comandos, não do histórico.
 
 - **Correção:** `finish --integrated --integrated-commit` cobre todos os commits da
   entrega; antes comparava só o último. Squash fiel passa a ser aceito.

@@ -98,10 +98,12 @@ com o que comparar e ele fica inerte.
 | `check` | valida schema, Git, histórico e cruzamentos | — | — | inconsistente |
 | `audit` | reconcilia com GitHub, release e plataforma | leitura | — | — ¹ |
 | `task list` | projeta a fila canônica, bloqueios, histórico e rascunhos | leitura | — | erro |
+| `task list --waiting conductor` | só o que espera o condutor | leitura | — | erro |
 | `task propose` | grava proposta; nunca altera a fila aprovada | escrita | ledger | erro |
 | `task approve` | aplica proposta com referência, base e registrante da aprovação | escrita | ledger | conflito |
 | `task reject` | recusa proposta com motivo e referência; nada na fila muda | escrita | ledger | conflito |
 | `task next` | mede recursos, arma se preciso e reivindica a próxima | escrita | ledger | conflito |
+| `task claim` | escolhe por id ou assume tarefa parada ou devolvida | escrita | ledger | conflito |
 | `task arm` | força checkpoint preventivo da tarefa ativa | escrita | ledger | conflito |
 | `task resume` | mostra retomáveis ou transfere para worktree isolada | leitura/escrita | ledger/worktree | conflito |
 | `task finish` | registra `ready`; após integração verificável, `done` | escrita | ledger | erro |
