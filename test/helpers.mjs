@@ -38,13 +38,20 @@ export function tmpRepo() {
 export const CLI = new URL('../bin/vibecora-handoff.mjs', import.meta.url)
   .pathname;
 
-export function runCli(cwd, argv, { env } = {}) {
+// A identidade de quem roda a suíte não pode vazar para os comandos testados.
+function anonymousEnv() {
+  const env = { ...process.env };
+  for (const key of ['VIBECORA_AGENT_TYPE', 'VIBECORA_AGENT_ID', 'CODEX_THREAD_ID']) delete env[key];
+  return env;
+}
+
+export function runCli(cwd, argv, { env = anonymousEnv() } = {}) {
   try {
     const out = execFileSync('node', [CLI, ...argv], {
       cwd,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],
-      ...(env ? { env } : {}),
+      env,
     });
     return { code: 0, out, err: '' };
   } catch (e) {

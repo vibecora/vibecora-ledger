@@ -34,6 +34,8 @@ Opções gerais:
   --result <r>      finalize: result do run_completed (success|failed|partial|unknown)
   --recorded-at <iso>  new: recorded_at explícito (default: agora, em UTC)
   --agent-type <tipo> --agent-id <id>  identidade para ações de tarefa
+  --kind editorial|scope  task revise: obrigatório ao mudar objetivo ou aceite
+                    de tarefa aprovada; scope exige --approval-ref
   --integrated --integrated-commit <SHA> --integration-evidence <ref>
                     task finish: verifica patch equivalente integrado
   --integration-main-ref <ref>  main explícito: refs/heads/main ou refs/remotes/origin/main

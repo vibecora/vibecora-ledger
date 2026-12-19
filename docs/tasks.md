@@ -48,17 +48,24 @@ ID, posição, estado, dependências, aprovação original, titular ou época de
 autoria e motivo. A listagem e BOARD exibem objetivo/aceite de tarefas revisadas.
 
 ```bash
-npx vibecora-handoff task revise --task-id corrigir-login \
+npx vibecora-handoff task revise --task-id corrigir-login --kind editorial \
   --objective "Restaurar login preservando o retorno à página solicitada" \
   --reason "Esclarecer comportamento já autorizado" \
   --agent-type codex --agent-id <instância>
 ```
 
-Não há nova aprovação para correção ou esclarecimento dentro do escopo autorizado.
-Ampliação de escopo continua exigindo decisão do condutor: registre-a com
-`--approval-ref` e, quando conversa, `--approval-summary`, reutilizando a
-proveniência existente. A ferramenta registra a declaração, não decide se uma
-mudança semântica é ampliação nem prova autorização humana.
+Em tarefa `approved` ou `active`, mudar objetivo ou aceite exige declarar o tipo:
+
+| `--kind` | Quando | Exige |
+|---|---|---|
+| `editorial` | correção ou esclarecimento dentro do escopo autorizado | — |
+| `scope` | muda o que foi autorizado | `--approval-ref` e, quando conversa, `--approval-summary` |
+
+Rascunho e mudança só de título dispensam o tipo. Sem ele, ou sem a aprovação
+exigida, a revisão é recusada e nada é gravado. O tipo é declarado por quem
+revisa e aparece na listagem; a ferramenta não julga a semântica nem prova
+autorização humana. Revisões anteriores à 0.7 aparecem como `sem tipo`. O campo
+é aditivo: leitores 0.6.0 o ignoram.
 
 Tarefa ativa só pode ser revisada pelo titular. `ready`, `done`, `removed` e
 `rejected` preservam o aceite registrado: desdobramentos usam outra tarefa.

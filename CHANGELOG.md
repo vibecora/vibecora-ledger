@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.0 — em preparação
+
+- **Quebra na escrita:** `task revise` que muda objetivo ou aceite de tarefa
+  aprovada ou ativa exige `--kind editorial|scope`; `scope` exige
+  `--approval-ref`. Só acrescenta um campo ao evento: leitores 0.6.0 seguem lendo.
+- Os testes não herdam mais a identidade do agente que os executa.
+
 ## 0.6.0 — candidato local
 
 - Revisão parcial de tarefas com evento auditável, proteção de titular ativo e opção de ativação desabilitada por padrão.

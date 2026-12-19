@@ -203,6 +203,7 @@ export function reduceTaskEvents(events, { project = 'unknown' } = {}) {
       const revision = taskRevision(task, event);
       Object.assign(task, event.patch);
       task.lastRevision = { ...revision, at: event.at,
+        ...(event.kind ? { kind: event.kind } : {}),
         ...(event.approval ? { approval: event.approval } : {}) };
     } else if (event.type === 'task_origin_recorded') {
       const task = requireTask(board, event.taskId);
@@ -494,6 +495,10 @@ export function rejectionSummary(proposal) {
   return `${proposal.kind} ${proposal.taskId} recusada em ${at.slice(0, 10)} por ${by} (${ref}): ${reason}`;
 }
 
+export function revisionSummary({ kind, agent, at }) {
+  return `${kind || 'sem tipo'} · ${at.slice(0, 10)} · ${shortAgentRef(agent)}`;
+}
+
 function originSummary(task) {
   if (!task.origin) return 'origem pendente';
   return `origem ${task.origin.at.slice(0, 10)} · ${shortAgentRef(task.origin.agent)}`;
@@ -523,7 +528,7 @@ export function renderBoardMarkdown(board) {
     lines.push(
       `${task.rank}. **${task.id} — ${task.title}** · ${task.status} · ${originSummary(task)}${task.owner ? ` · atual ${shortAgentRef(task.owner)}` : ''}${note ? ` · ${note}` : ''}${blocked}`,
     );
-    if (task.lastRevision) lines.push(`   Objetivo vigente: ${task.objective}`, `   Conclusão: ${task.doneWhen}`);
+    if (task.lastRevision) lines.push(`   Objetivo vigente: ${task.objective}`, `   Conclusão: ${task.doneWhen}`, `   Última revisão: ${revisionSummary(task.lastRevision)}`);
   }
   lines.push('', '## Rascunhos aguardando aprovação', '');
   if (view.drafts.length === 0) lines.push('_Nenhum._');

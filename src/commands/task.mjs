@@ -1,4 +1,4 @@
-import { taskRevision } from '../tasks/revision.mjs';
+import { revisionKind, taskRevision } from '../tasks/revision.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -17,7 +17,7 @@ import {
   relativeCheckpointPath,
   withLedger,
 } from '../tasks/ledger.mjs';
-import { boardView, proposalImpact, rejectionSummary } from '../tasks/reducer.mjs';
+import { boardView, proposalImpact, rejectionSummary, revisionSummary } from '../tasks/reducer.mjs';
 import { approvalNote, approvalProvenance } from '../tasks/approvalProvenance.mjs';
 import { readMeasurement, resourceDecision } from '../tasks/measurements.mjs';
 import { persistCandidate, recoverCandidate } from '../tasks/candidate.mjs';
@@ -103,7 +103,7 @@ function formatList(board, now = new Date()) {
     );
   }
   for (const task of view.priorities.filter(task => task.lastRevision)) {
-    lines.push(`  ${task.id}: objetivo vigente: ${task.objective}`, `  Conclusão: ${task.doneWhen}`);
+    lines.push(`  ${task.id}: objetivo vigente: ${task.objective}`, `  Conclusão: ${task.doneWhen}`, `  Última revisão: ${revisionSummary(task.lastRevision)}`);
   }
   lines.push(
     '',
@@ -295,13 +295,15 @@ function revise(args, repo, tasks) {
   const patch = Object.fromEntries(['title', 'objective', 'doneWhen']
     .filter(key => args[key] !== undefined).map(key => [key, args[key]]));
   const reason = required(args.reason, '--reason');
-  taskRevision(task, { patch, reason, agent });
+  const { changes } = taskRevision(task, { patch, reason, agent });
+  const kind = revisionKind(task, { changes, kind: args.kind, approvalRef: args.approvalRef });
   const approval = args.approvalRef ? {
     ref: args.approvalRef,
     ...approvalProvenance({ ref: args.approvalRef, summary: args.approvalSummary,
       recordedBy: agent, ledgerRoot: repo, delegationRefs: tasks.delegationRefs || [] }),
   } : null;
   const event = newEvent('task_revised', { taskId, patch, reason, agent,
+    ...(kind ? { kind } : {}),
     ...(approval ? { approval } : {}) });
   const next = append({ repo, tasks, events: [event], message: `task: revisa ${taskId}` });
   return { taskId, task: next.tasks[taskId] };

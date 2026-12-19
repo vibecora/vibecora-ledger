@@ -1,6 +1,28 @@
 import { normalizeAgentIdentity, sameAgent } from './agentIdentity.mjs';
 
 const FIELDS = new Set(['title', 'objective', 'doneWhen']);
+const SCOPE_FIELDS = ['objective', 'doneWhen'];
+const AUTHORIZED = new Set(['approved', 'active']);
+
+// O nome é o valor persistido; nunca renomeie nem reaproveite um código.
+export const REVISION_KINDS = Object.freeze({ EDITORIAL: 'editorial', SCOPE: 'scope' });
+
+// Regra só da escrita: a reprodução aceita revisões antigas, que não têm tipo.
+// O agente declara o tipo; a CLI garante que ele não fique implícito e que
+// mudança de escopo cite a aprovação.
+export function revisionKind(task, { changes, kind, approvalRef }) {
+  if (kind !== undefined && !Object.values(REVISION_KINDS).includes(kind)) {
+    throw new Error(`Tipo de revisão inválido: use --kind ${Object.values(REVISION_KINDS).join('|')}.`);
+  }
+  if (!AUTHORIZED.has(task.status)) return kind;
+  if (kind === undefined && SCOPE_FIELDS.some((field) => field in changes)) {
+    throw new Error('Mudar objetivo ou critério de tarefa aprovada exige --kind editorial|scope.');
+  }
+  if (kind === REVISION_KINDS.SCOPE && !approvalRef) {
+    throw new Error('Revisão de escopo exige --approval-ref; a autorização vigente não a cobre.');
+  }
+  return kind;
+}
 
 // Também validado na reprodução do ledger: não depende apenas da CLI.
 export function taskRevision(task, { patch, reason, agent }) {

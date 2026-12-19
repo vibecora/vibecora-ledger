@@ -653,7 +653,7 @@ test('revise real em ledger isolado: gate de leitores, texto vigente e append-on
     const original = events();
     const before = ledgerHead();
     const args = ['task', 'revise', '--task-id', 'candidate', '--objective', 'Objetivo vigente',
-      '--reason', 'Esclarecimento autorizado', ...agentArgs('agent-a'), '--json'];
+      '--kind', 'editorial', '--reason', 'Esclarecimento autorizado', ...agentArgs('agent-a'), '--json'];
     const blocked = runCli(repo.dir, args);
     assert.equal(blocked.code, 2);
     assert.match(blocked.err, /todos os leitores/);
@@ -681,5 +681,51 @@ test('revise real em ledger isolado: gate de leitores, texto vigente e append-on
     const revisedHead = ledgerHead();
     assert.equal(runCli(repo.dir, args).code, 2); // não gera revisão vazia
     assert.equal(ledgerHead(), revisedHead);
+  } finally { fixture.cleanup(); }
+});
+
+test('revise de tarefa autorizada declara o tipo, e escopo exige aprovação', () => {
+  const fixture = setup();
+  try {
+    const repo = fixture.consumer;
+    const config = JSON.parse(repo.read('.agents/handoff.config.json'));
+    config.tasks.revisionsEnabled = true;
+    repo.write('.agents/handoff.config.json', JSON.stringify(config));
+    const ledgerHead = () => git(fixture.bare, 'rev-parse', 'main');
+    const revise = (...extra) => runCli(repo.dir, ['task', 'revise', '--task-id', 'candidate',
+      '--reason', 'motivo', ...agentArgs('agent-a'), '--json', ...extra]);
+    const last = (result) => {
+      assert.equal(result.code, 0, result.err);
+      return JSON.parse(result.out).task.lastRevision;
+    };
+
+    const { proposalId } = JSON.parse(propose(repo, 'candidate', 1).out);
+    assert.equal(last(revise('--objective', 'Rascunho livre')).kind, undefined);
+    assert.equal(runCli(repo.dir, ['task', 'approve', proposalId,
+      '--approval-ref', 'test:ok', '--approval-summary', 'aprovado']).code, 0);
+
+    const before = ledgerHead();
+    for (const [extra, message] of [
+      [['--objective', 'Outro'], /exige --kind/],
+      [['--done-when', 'Outro'], /exige --kind/],
+      [['--objective', 'Outro', '--approval-ref', 'test:x', '--approval-summary', 'sim'], /exige --kind/],
+      [['--objective', 'Outro', '--kind', 'scope'], /exige --approval-ref/],
+      [['--title', 'Outro', '--kind', 'scope'], /exige --approval-ref/],
+      [['--objective', 'Outro', '--kind', 'escopo'], /Tipo de revisão inválido/],
+    ]) {
+      const refused = revise(...extra);
+      assert.equal(refused.code, 2, extra.join(' '));
+      assert.match(refused.err, message);
+    }
+    assert.equal(ledgerHead(), before);
+
+    assert.equal(last(revise('--title', 'Só o título')).kind, undefined);
+    assert.equal(last(revise('--objective', 'Mais claro', '--kind', 'editorial')).kind, 'editorial');
+    assert.match(runCli(repo.dir, ['task', 'list']).out, /Última revisão: editorial · .*codex:agent-a/);
+    const scoped = last(revise('--done-when', 'Critério maior', '--kind', 'scope',
+      '--approval-ref', 'test:scope', '--approval-summary', 'ampliar o critério'));
+    assert.equal(scoped.kind, 'scope');
+    assert.equal(scoped.approval.ref, 'test:scope');
+    assert.match(git(fixture.bare, 'show', 'main:projects/chat-vibecora/BOARD.md'), /Última revisão: scope/);
   } finally { fixture.cleanup(); }
 });
