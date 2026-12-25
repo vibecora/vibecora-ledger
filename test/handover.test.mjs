@@ -60,7 +60,7 @@ for (const withCopy of [true, false]) {
       assert.equal(Boolean(seen.material.checkpoint), withCopy);
       assert.doesNotMatch(JSON.stringify(seen), /vizinha/);
       const text = runCli(bia, ['brief', '--task-id', 'alerta']).out;
-      for (const expected of [/precisa do aparelho/, /repetir no aparelho/, /atraso de rede/, /não foi salva/]) assert.match(text, expected);
+      for (const expected of [/precisa do aparelho/, /repetir no aparelho/, /atraso de rede/, /não foi salva/, /onde: branch \S+, commit [0-9a-f]{7} \(medido\)/]) assert.match(text, expected);
 
       assert.equal(JSON.parse(as(bia, 'bia', 'claim', '--task-id', 'alerta').out).refused.code, 'OWNER_ACTIVE');
       assert.equal(as(bia, 'bia', 'unblock', '--task-id', 'alerta').code, 0);

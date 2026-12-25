@@ -117,6 +117,7 @@ export function formatBriefing(briefing) {
   lines.push('', `── nota de ${shortAgentRef(lastNote.agent)}, época ${lastNote.claimEpoch}, ${lastNote.at} (relato, não medição) ──`);
   if (briefing.revisedAfterNote) lines.push('  ATENÇÃO: a tarefa foi revisada depois desta nota; confira o que ela dá por pronto.');
   if (material.gap !== 'NONE') lines.push(`  ATENÇÃO: ${GAPS[material.gap]}.`);
+  if (note.git?.commit) add('onde', `branch ${note.git.branch || '(solta)'}, commit ${note.git.commit.slice(0, 7)} (medido)`);
   add('próximo passo', note.next);
   const list = (label, items, format = (item) => item) => {
     if (items?.length) lines.push(`  ${label}:`, ...items.map((item) => `    - ${format(item)}`));

@@ -39,7 +39,7 @@ resumo. A precedência é **medição ao vivo > travas versionadas > relato**.
 ## Instalação
 
 ```bash
-npm i -D github:vibecora/vibecora-ledger#v0.8.0
+npm i -D github:vibecora/vibecora-ledger#v0.8.1
 ```
 
 Node ≥ 20 e Git. `gh` é opcional: sem ele, PRs abertas não são lidas e a saída

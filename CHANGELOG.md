@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.8.1] — 2026-12-25
+
+- `brief --task-id` mostra a branch e o commit em que a nota foi escrita. Já eram
+  gravados; sem eles na tela, quem continuava noutro clone não sabia onde olhar.
+
 ## [0.8.0] — 2026-12-25
 
 A ferramenta passa a se chamar `vibecora-ledger`, e a passagem entre agentes vira
