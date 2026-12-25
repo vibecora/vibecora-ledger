@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { isDeepStrictEqual } from 'node:util';
 
 import {
   captureCheckpoint,
@@ -19,6 +20,8 @@ import {
 } from '../tasks/ledger.mjs';
 import { boardView, proposalImpact, taskBlockers, rejectionSummary, revisionSummary } from '../tasks/reducer.mjs';
 import { IMPEDIMENTS, isReleased, waitingConductor } from '../tasks/impediment.mjs';
+import { parseTerms } from '../forbiddenTerms.mjs';
+import { parseNote } from '../tasks/note.mjs';
 import { REFUSALS, TaskRefusal } from '../tasks/refusal.mjs';
 import { checkpointOrigin, takeoverRecord } from '../tasks/takeover.mjs';
 import { approvalNote, approvalProvenance } from '../tasks/approvalProvenance.mjs';
@@ -483,6 +486,29 @@ function claimTask(args, ctx, repo, tasks, task, agent, record = {}) {
   return { task: board.tasks[task.id], owner: agent, claimEpoch, measurement, decision, ...record, checkpoint: armed?.event.checkpoint || null };
 }
 
+// A nota lida e o Git medido. Só o titular, na época vigente, fala pela tarefa.
+function readNote(args, ctx, task, agent, { nextRequired } = {}) {
+  if (args.note === undefined) return null;
+  if (task.status !== 'active' || !sameAgent(task.owner, agent) || Number(args.claimEpoch) !== task.claimEpoch) {
+    throw new TaskRefusal('NOT_YOURS', `Só o titular de ${task.id}, com --claim-epoch vigente, deixa nota.`);
+  }
+  return {
+    ...givenNote(args, nextRequired),
+    git: { commit: head(ctx.cwd), branch: currentBranch(ctx.cwd), clean: isClean(ctx.cwd) },
+  };
+}
+
+function givenNote(args, nextRequired) {
+  if (!args.note) throw new TaskRefusal('NOTE_INVALID', '--note veio sem valor; informe o arquivo ou -.');
+  let raw;
+  try {
+    raw = fs.readFileSync(args.note === '-' ? 0 : args.note, 'utf8');
+  } catch (error) {
+    throw new TaskRefusal('NOTE_INVALID', `Não consegui ler a nota: ${error.message}`);
+  }
+  return parseNote(raw, { nextRequired, forbiddenTerms: parseTerms(process.env.HANDOFF_FORBIDDEN_TERMS) });
+}
+
 function findActive(board, args, agent) {
   if (args.taskId) return board.tasks[args.taskId];
   const active = Object.values(board.tasks).filter(
@@ -503,13 +529,14 @@ function arm(args, ctx, repo, tasks) {
   if (!sameAgent(task.owner, agent) || task.claimEpoch !== claimEpoch) {
     throw new Error('Responsável ou época de claim divergente.');
   }
+  const note = readNote(args, ctx, task, agent, { nextRequired: true });
   const epoch = (task.checkpoint?.epoch || 0) + 1;
   const armed = makeCheckpoint({ cwd: ctx.cwd, tasks, task, epoch, claimEpoch });
   try {
     append({
       repo,
       tasks,
-      events: [armed.event],
+      events: [{ ...armed.event, ...(note ? { note } : {}) }],
       files: [armed.file],
       message: `task: arma checkpoint ${task.id}/${epoch}`,
     });
@@ -534,7 +561,7 @@ function resumable(board) {
     }));
 }
 
-function setImpediment(args, repo, tasks, blocked) {
+function setImpediment(args, ctx, repo, tasks, blocked) {
   const taskId = required(args.taskId, '--task-id');
   const board = currentBoard(repo, tasks.project);
   const task = board.tasks[taskId];
@@ -557,6 +584,7 @@ function setImpediment(args, repo, tasks, blocked) {
     throw new TaskRefusal('IMPEDED',
       `${taskId} ainda tem impedimento (${task.impediment.code || 'sem código'}: ${task.impediment.reason}). Devolva depois de task unblock; até lá, outro agente só assume com --approval-ref, e o impedimento continua.`);
   }
+  const note = readNote(args, ctx, task, agent, { nextRequired: true });
   const event = newEvent(blocked ? 'task_impeded' : 'task_impediment_cleared', {
     taskId,
     // O texto sempre existe: leitores 0.6.0 não conhecem o código.
@@ -565,6 +593,7 @@ function setImpediment(args, repo, tasks, blocked) {
       reason: args.reason || task.impediment?.reason || IMPEDIMENTS[args.code],
     } : {}),
     ...(agent ? { agent } : {}),
+    ...(note ? { note } : {}),
   });
   append({
     repo,
@@ -637,6 +666,10 @@ function head(cwd) {
   return execFileSync('git', ['rev-parse', 'HEAD'], { cwd, encoding: 'utf8' }).trim();
 }
 
+function currentBranch(cwd) {
+  return execFileSync('git', ['branch', '--show-current'], { cwd, encoding: 'utf8' }).trim() || null;
+}
+
 function isClean(cwd) {
   return !execFileSync('git', ['status', '--porcelain'], { cwd, encoding: 'utf8' }).trim();
 }
@@ -683,12 +716,17 @@ function finish(args, ctx, repo, tasks) {
   const candidateCommit = head(ctx.cwd);
   if (task.status === 'ready' && sameAgent(task.owner, agent) &&
       task.claimEpoch === claimEpoch && task.candidateCommit === candidateCommit && task.candidate) {
+    const last = board.notes[taskId]?.at(-1);
+    if (args.note !== undefined && !isDeepStrictEqual({ ...givenNote(args), git: last?.note.git }, last?.note)) {
+      throw new TaskRefusal('NOTE_INVALID', `${taskId} já está pronta; esta nota não foi gravada.`);
+    }
     const candidate = persistCandidate({
       cwd: ctx.cwd, repository: task.candidate.repository,
       project: tasks.project, taskId, commit: candidateCommit,
     });
     return { taskId, status: 'ready', candidateCommit, candidate };
   }
+  const note = readNote(args, ctx, task, agent);
   if (task.status === 'active' && !sameAgent(task.owner, agent)) {
     const claim = task.claims.find(
       (item) => sameAgent(item.agent, agent) && item.claimEpoch === claimEpoch,
@@ -743,6 +781,7 @@ function finish(args, ctx, repo, tasks) {
         claimEpoch,
         candidateCommit,
         candidate,
+        ...(note ? { note } : {}),
       }),
     ],
     message: `task: deixa ${task.id} pronta`,
@@ -763,6 +802,9 @@ export async function run(args, ctx) {
       throw new Error('Use task list --waiting conductor.');
     }
     requireGivenIds(args);
+    if (args.note !== undefined && (!['arm', 'block', 'finish'].includes(action) || args.integrated)) {
+      throw new TaskRefusal('NOTE_INVALID', '--note vai em task arm, block ou finish (sem --integrated).');
+    }
     const tasks = taskConfig(ctx.config);
     return await withLedger(tasks, async (repo) => {
       let result;
@@ -794,7 +836,7 @@ export async function run(args, ctx) {
           repository: required(args.candidateRepository, '--candidate-repository'),
         });
       }
-      else result = setImpediment(args, repo, tasks, action === 'block');
+      else result = setImpediment(args, ctx, repo, tasks, action === 'block');
 
       print(action === 'list' && !args.json ? formatList(currentBoard(repo, tasks.project), { now, staleHours: tasks.staleHours }) : result, args.json);
       return 0;

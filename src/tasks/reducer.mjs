@@ -31,6 +31,7 @@ export function emptyBoard(project) {
     queue: [],
     tasks: {},
     proposals: {},
+    notes: {},
     eventCount: 0,
   };
 }
@@ -333,6 +334,12 @@ export function reduceTaskEvents(events, { project = 'unknown' } = {}) {
     }
 
     const touched = board.tasks[event.taskId];
+    // Fora da tarefa de propósito: as listas copiam a tarefa inteira.
+    if (touched && event.note) {
+      (board.notes[touched.id] ||= []).push({
+        claimEpoch: touched.claimEpoch, agent: touched.owner, at: event.at, on: event.type, note: event.note,
+      });
+    }
     if (touched && event.at && !NOT_ACTIVITY.has(event.type)) touched.lastActivityAt = event.at;
   }
 

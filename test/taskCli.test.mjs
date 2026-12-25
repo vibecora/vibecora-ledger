@@ -463,6 +463,52 @@ test('adiada continua na fila, bloqueada, e não cobra o condutor', () => {
   }
 });
 
+test('nota de passagem vai no comando do titular, com o Git medido, ou nada é gravado', () => {
+  const fixture = setup();
+  try {
+    const repo = fixture.consumer;
+    const finishArgs = claimCandidate(fixture);
+    const events = () => git(fixture.bare, 'show', 'main:projects/chat-vibecora/events.jsonl').split('\n').map(JSON.parse);
+    const note = (value) => {
+      const file = path.join(fixture.root, 'nota.json');
+      fs.writeFileSync(file, JSON.stringify(value));
+      return ['--note', file];
+    };
+    const task = (id, ...args) => runCli(repo.dir, ['task', ...args, ...agentArgs(id), '--json']);
+    const block = ['block', '--task-id', 'candidate', '--code', 'EXTERNAL', '--reason', 'espera'];
+    const refusal = (result) => JSON.parse(result.out).refused.code;
+    const before = events().length;
+
+    assert.equal(refusal(task('agent-a', ...block, '--claim-epoch', '1', ...note({ done: ['x'] }))), 'NOTE_INVALID');
+    assert.equal(refusal(task('agent-a', ...block, '--claim-epoch', '1', '--note', '')), 'NOTE_INVALID');
+    assert.equal(refusal(task('agent-a', ...block, '--claim-epoch', '2', ...note({ next: 'x' }))), 'NOT_YOURS');
+    assert.equal(refusal(task('agent-a', ...block, ...note({ next: 'x' }))), 'NOT_YOURS');
+    assert.equal(refusal(task('agent-b', ...block, '--claim-epoch', '1', ...note({ next: 'x' }))), 'NOT_YOURS');
+    assert.equal(refusal(task('agent-a', 'unblock', '--task-id', 'candidate', ...note({ next: 'x' }))), 'NOTE_INVALID');
+    assert.equal(events().length, before, 'recusa não grava nada');
+
+    repo.write('rascunho.txt', 'x');
+    assert.equal(task('agent-a', 'arm', '--claim-epoch', '1', ...note({ next: 'armar' })).code, 0);
+    assert.equal(task('agent-a', ...block, '--claim-epoch', '1', ...note({ next: 'bloquear' })).code, 0);
+    fs.rmSync(path.join(repo.dir, 'rascunho.txt'));
+    assert.equal(runCli(repo.dir, ['task', 'unblock', '--task-id', 'candidate']).code, 0);
+    assert.equal(runCli(repo.dir, [...finishArgs, ...note({ done: ['entregue'] })]).code, 0);
+    assert.equal(runCli(repo.dir, [...finishArgs, ...note({ done: ['entregue'] })]).code, 0, 'repetir igual é seguro');
+    const other = runCli(repo.dir, [...finishArgs, ...note({ done: ['outra'] })]);
+    assert.equal(refusal(other), 'NOTE_INVALID');
+
+    const commit = repo.git('rev-parse', 'HEAD');
+    const measured = (clean) => ({ commit, branch: repo.git('branch', '--show-current'), clean });
+    assert.deepEqual(events().filter((event) => event.note).map(({ type, note: value }) => [type, value]), [
+      ['checkpoint_armed', { next: 'armar', git: measured(false) }],
+      ['task_impeded', { next: 'bloquear', git: measured(false) }],
+      ['task_ready', { done: ['entregue'], git: measured(true) }],
+    ]);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
 test('task resume transfere o claim e restaura em worktree isolada', () => {
   const fixture = setup();
   const task = JSON.parse(propose(fixture.consumer, 'task-a', 1).out);

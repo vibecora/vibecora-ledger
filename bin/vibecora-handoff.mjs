@@ -37,6 +37,8 @@ Opções gerais:
   --waiting conductor  task list: só o que espera decisão ou ação do condutor
   --code <CÓDIGO>   task block: CONDUCTOR|DEPENDENCY|ENVIRONMENT|EXTERNAL|DEFERRED|RELEASED
                     (RELEASED devolve a tarefa para outro agente assumir)
+  --note <arquivo|->  task arm|block|finish: nota de passagem em JSON
+                    (next, done, tests, decisions, discarded, risks, model)
   --without-checkpoint  task claim: assume tarefa parada sem restaurar a cópia salva
   --kind editorial|scope  task revise: obrigatório ao mudar objetivo ou aceite
                     de tarefa aprovada; scope exige --approval-ref
@@ -64,6 +66,7 @@ function parseArgs(argv) {
     ['--roadmap-ref', 'roadmapRef'],
     ['--reason', 'reason'],
     ['--code', 'code'],
+    ['--note', 'note'],
     ['--waiting', 'waiting'],
     ['--consequence', 'consequence'],
     ['--approval-ref', 'approvalRef'],

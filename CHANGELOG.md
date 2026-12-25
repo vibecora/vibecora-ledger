@@ -4,6 +4,9 @@
 
 - `task block --code DEFERRED` marca o que o condutor adiou. A tarefa continua
   bloqueada na fila e sai de `task list --waiting conductor`, que informa quantas são.
+- `task arm`, `block` e `finish` aceitam `--note`: a nota de passagem (próximo passo,
+  feito, testes, decisões, tentativas descartadas, riscos) gravada junto da mudança,
+  com o Git medido pela CLI. É campo em evento existente: a 0.7 lê e preserva.
 - **Correção:** a medição de cota vale só para o agente que a informou. Antes, outro
   agente do mesmo projeto a herdava por 15 minutos.
 

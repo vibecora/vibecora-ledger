@@ -14,6 +14,7 @@ export const REFUSALS = Object.freeze({
   OWNER_ACTIVE: 'OWNER_ACTIVE',
   NOT_YOURS: 'NOT_YOURS',
   CODE_REQUIRED: 'CODE_REQUIRED',
+  NOTE_INVALID: 'NOTE_INVALID',
   // Sem código próprio: entrada ou estado inválido, e disputa na gravação.
   INVALID: 'INVALID',
   CONFLICT: 'CONFLICT',

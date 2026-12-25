@@ -193,6 +193,36 @@ código: devolver não resolve a pendência. Trocar de titular, por `claim` ou
 
 Isso não muda a posição da tarefa.
 
+## Nota de passagem
+
+O que o próximo agente precisa e o Git não diz vai junto do comando que já
+muda a tarefa: `task arm`, `task block` ou `task finish`, com
+`--note <arquivo.json>` ou `--note -` para ler da entrada padrão.
+
+```json
+{
+  "next": "repetir o teste com o aparelho desligado",
+  "done": ["alerta dispara no emulador"],
+  "tests": [{ "command": "npm test", "result": "pass" }],
+  "decisions": [{ "what": "usar o relógio do servidor", "why": "o do aparelho atrasa" }],
+  "discarded": [{ "what": "atraso de rede", "why": "o ensaio local não reproduz" }],
+  "risks": ["sem prova com a tela apagada"],
+  "model": "nome-do-modelo"
+}
+```
+
+Só `next` é obrigatório, e só em `arm` e `block`. `result` é `pass`, `fail` ou
+`not_run`. A CLI acrescenta commit, branch e se a árvore estava limpa.
+
+A nota é do titular na época vigente (`--claim-epoch`). Inválida, com campo
+desconhecido, acima de 8 KiB ou com termo de `HANDOFF_FORBIDDEN_TERMS`, é
+recusada (`NOTE_INVALID`) e nada é gravado, nem a mudança da tarefa. Para
+corrigir uma nota, grave outra: valem todas, em ordem, e a última é a atual.
+
+É relato: não aprova, não desbloqueia nem conclui. O que depende do condutor é
+`task block --code CONDUCTOR`; trabalho que sobrou é `task propose`. Nunca
+escreva segredo.
+
 ## Estados
 
 `draft` → `approved` → `active` → `ready` → `done`; `draft` → `rejected` quando a
