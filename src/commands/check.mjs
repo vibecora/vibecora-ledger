@@ -2,9 +2,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { makeClassifier } from '../classify.mjs';
+import { usesSnapshot } from '../config.mjs';
 import { makeGitFacts } from '../gitFacts.mjs';
+import { evaluateOpening } from '../opening.mjs';
 import { validateHandoff } from '../schema.mjs';
 import { parseYaml } from '../yaml.mjs';
+import { readConstraints } from './start.mjs';
 
 function parseJsonl(text) {
   return text
@@ -20,7 +23,27 @@ function parseJsonl(text) {
     });
 }
 
+function report(args, errors, ok) {
+  if (args.json) console.log(JSON.stringify({ ok: errors.length === 0, errors }, null, 2));
+  else if (errors.length === 0) console.log(ok);
+  else {
+    console.error('handoff inconsistente:');
+    errors.forEach((e) => console.error(`- ${e}`));
+  }
+  return errors.length === 0 ? 0 : 1;
+}
+
+// Sem retrato, o que resta conferir offline são as travas do repositório.
+function checkConstraints(args, { cwd, config }) {
+  const git = makeGitFacts({ cwd, mainRef: config.git?.mainRef || 'main' });
+  const { readings, errors } = readConstraints({ cwd, config, git });
+  const { reason } = evaluateOpening({ snapshotUsed: false, ...readings }).detectors.constraint_dropped;
+  return report(args, [...errors, ...(reason ? [reason] : [])],
+    `travas consistentes (${readings.currentConstraints.length}); a passagem está no ledger.`);
+}
+
 export function run(args, { cwd, config }) {
+  if (!usesSnapshot(config)) return checkConstraints(args, { cwd, config });
   const handoffPath = path.resolve(cwd, config.files.handoff);
   if (!fs.existsSync(handoffPath)) {
     console.error(`retrato não encontrado: ${handoffPath}`);
@@ -53,15 +76,5 @@ export function run(args, { cwd, config }) {
     classifier,
   });
 
-  if (args.json) {
-    console.log(JSON.stringify({ ok: errors.length === 0, errors }, null, 2));
-    return errors.length === 0 ? 0 : 1;
-  }
-  if (errors.length === 0) {
-    console.log(`handoff ${handoff.run_id} consistente.`);
-    return 0;
-  }
-  console.error('handoff inconsistente:');
-  errors.forEach((e) => console.error(`- ${e}`));
-  return 1;
+  return report(args, errors, `handoff ${handoff.run_id} consistente.`);
 }

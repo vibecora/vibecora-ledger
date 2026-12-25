@@ -20,6 +20,7 @@ import {
 } from '../tasks/ledger.mjs';
 import { boardView, proposalImpact, taskBlockers, rejectionSummary, revisionSummary } from '../tasks/reducer.mjs';
 import { IMPEDIMENTS, isReleased, waitingConductor } from '../tasks/impediment.mjs';
+import { taskConfig } from '../config.mjs';
 import { parseTerms } from '../forbiddenTerms.mjs';
 import { parseNote } from '../tasks/note.mjs';
 import { REFUSALS, TaskRefusal } from '../tasks/refusal.mjs';
@@ -81,14 +82,6 @@ function integer(value, label) {
     throw new Error(`${label} precisa ser inteiro positivo.`);
   }
   return parsed;
-}
-
-function taskConfig(config) {
-  const tasks = config.tasks || {};
-  if (!tasks.enabled) throw new Error('Sistema de tarefas desativado na configuração.');
-  required(tasks.project, 'tasks.project');
-  required(tasks.ledger, 'tasks.ledger');
-  return tasks;
 }
 
 function print(value, json) {

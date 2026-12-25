@@ -219,6 +219,41 @@ desconhecido, acima de 8 KiB ou com termo de `HANDOFF_FORBIDDEN_TERMS`, é
 recusada (`NOTE_INVALID`) e nada é gravado, nem a mudança da tarefa. Para
 corrigir uma nota, grave outra: valem todas, em ordem, e a última é a atual.
 
+### Retomar
+
+```bash
+npx vibecora-handoff start                    # mede o clone e mostra a fila
+npx vibecora-handoff brief --task-id <id>     # onde a tarefa parou (--json)
+npx vibecora-handoff start --task-id <id>     # os dois, numa leitura só do ledger
+```
+
+`brief --task-id` não escreve nem assume. `situation` diz o que dá para fazer:
+
+| `situation` | Significa |
+|---|---|
+| `EXECUTABLE` | aprovada e livre para assumir |
+| `TAKEABLE` | parada ou devolvida; outro agente pode assumir |
+| `IN_PROGRESS` | em execução pelo titular |
+| `WAITING_CONDUCTOR`, `WAITING_DEPENDENCY`, `WAITING_ENVIRONMENT`, `WAITING_EXTERNAL` | espera o que o nome diz |
+| `DEFERRED` | adiada pelo condutor |
+| `BLOCKED` | impedimento antigo, sem código |
+| `PROPOSED`, `READY`, `CLOSED` | sem aprovação; aguardando integração; encerrada |
+
+`material.gap` compara a última nota com o que dá para recuperar: `NONE`;
+`DIRTY_TREE`, quando havia mudança não salva depois da última cópia;
+`COMMIT_MISSING`, quando o commit da nota não está neste clone; `UNKNOWN`.
+`revisedAfterNote` avisa que o aceite mudou depois da nota.
+
+Sem acesso ao ledger, `start` ainda mede o Git e as travas e diz `LEITURA PARCIAL`.
+
+### Projeto sem retrato
+
+Com `"files": { "handoff": null }` na configuração, a passagem mora só no ledger:
+`new` e `finalize` deixam de se aplicar, `check` confere as travas, offline, e
+`audit` compara o commit do clone com o publicado.
+
+### O que a nota não é
+
 É relato: não aprova, não desbloqueia nem conclui. O que depende do condutor é
 `task block --code CONDUCTOR`; trabalho que sobrou é `task propose`. Nunca
 escreva segredo.

@@ -18,12 +18,13 @@ const USAGE = `vibecora-handoff <comando> [opções]
 
   init       cria config, entrada e travas (não sobrescreve)
   start      mede o estado ANTES de a sessão começar; sai 1 se bloqueado,
-             e chama o brief no fim (rede, só leitura, nada é escrito)
+             e mostra a fila (--task-id: e a tarefa pedida); nada é escrito
   new        regenera o retrato inteiro a partir do Git + entrada (offline)
              --extra-class <c>   classe extra que passos posteriores do fluxo
                                  (ex.: roadmap-sync) vão tocar; repetível
-  brief      visão compacta do retrato (--json); não escreve, offline
-  check      valida schema, Git, histórico e evidências (offline)
+  brief      --task-id <id>: onde a tarefa parou, lido do ledger (--json)
+             sem --task-id: visão compacta do retrato, offline
+  check      valida o retrato; sem retrato, valida as travas (offline)
   finalize   acrescenta um único run_completed (idempotente, offline)
   audit      reconcilia GitHub, /api/release e a plataforma (rede, só leitura)
   task       fila compartilhada: list|revise|propose|approve|reject|next|claim|arm|resume|finish|recover|block|unblock

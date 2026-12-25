@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+import { NO_SNAPSHOT, usesSnapshot } from '../config.mjs';
 import { CHANGE_CLASSES, makeClassifier } from '../classify.mjs';
 import { makeGitFacts } from '../gitFacts.mjs';
 import { validateHandoff } from '../schema.mjs';
@@ -11,6 +12,10 @@ const HEADER =
   '# entrada e rode o comando de novo.\n';
 
 export function run(args, { cwd, config }) {
+  if (!usesSnapshot(config)) {
+    console.error(`new: ${NO_SNAPSHOT}`);
+    return 2;
+  }
   const inputPath = path.resolve(cwd, config.files.input);
   if (!fs.existsSync(inputPath)) {
     console.error(`entrada não encontrada: ${inputPath} (rode "init" antes).`);

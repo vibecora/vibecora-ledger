@@ -7,6 +7,12 @@
 - `task arm`, `block` e `finish` aceitam `--note`: a nota de passagem (próximo passo,
   feito, testes, decisões, tentativas descartadas, riscos) gravada junto da mudança,
   com o Git medido pela CLI. É campo em evento existente: a 0.7 lê e preserva.
+- `brief --task-id` mostra onde uma tarefa parou: aceite vigente, titular, o que
+  impede, última nota, cópia recuperável e a diferença entre as duas.
+- `start` mostra a fila e, com `--task-id`, a tarefa, numa leitura só do ledger. Sem
+  acesso a ele, diz que a leitura é parcial.
+- `files.handoff: null` dispensa o retrato: a passagem fica no ledger e `check`
+  confere as travas.
 - **Correção:** a medição de cota vale só para o agente que a informou. Antes, outro
   agente do mesmo projeto a herdava por 15 minutos.
 

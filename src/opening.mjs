@@ -65,7 +65,7 @@ function queueHidden({ openPrs, missingBranches }) {
       `${branches.length} branch(es) no remoto ausente(s) do clone: ${branches.join(', ')}`
     );
   }
-  return `há trabalho aberto que o retrato não conhece — ${parts.join(' e ')}`;
+  return `há trabalho aberto que este clone não conhece — ${parts.join(' e ')}`;
 }
 
 // O retrato aponta para uma linha de histórico que não é a publicada. Ler um
@@ -115,7 +115,7 @@ function constraintDropped({
 function productionUnverified({ productionChecked }) {
   return productionChecked
     ? null
-    : 'o estado publicado não foi consultado nesta abertura — o que você souber dele vem do retrato, que é intenção, não estado.';
+    : 'o estado publicado não foi consultado nesta abertura — o que você souber dele é relato, não medição.';
 }
 
 function remoteAhead({ commitsBehind }) {
@@ -133,8 +133,8 @@ const RULES = {
 
 // Nota informativa que não é detector: o projeto ainda não tem retrato. Dita
 // aqui, e não no comando, para o texto viver junto da regra que a dispensa.
-function firstRunNote({ snapshotPresent }) {
-  return snapshotPresent === false
+function firstRunNote({ snapshotUsed, snapshotPresent }) {
+  return snapshotUsed !== false && snapshotPresent === false
     ? 'ainda não há retrato neste projeto — rode `vibecora-handoff new` para gravar o primeiro.'
     : null;
 }

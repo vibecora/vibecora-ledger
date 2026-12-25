@@ -1,4 +1,6 @@
+import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -140,3 +142,89 @@ context:
     basis: "verified"
     evidence: "comandos rodados no teste"
 `;
+
+export const agentArgs = (id) => ['--agent-type', 'codex', '--agent-id', id];
+
+export function git(cwd, ...args) {
+  return execFileSync('git', args, {
+    cwd,
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+  }).trim();
+}
+
+// Ledger e consumidor descartáveis, com chave de checkpoint própria.
+export function taskFixture() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vah-task-cli-'));
+  const bare = path.join(root, 'ledger.git');
+  const seed = path.join(root, 'seed');
+  fs.mkdirSync(seed);
+  git(root, 'init', '--bare', '-b', 'main', bare);
+  git(seed, 'init', '-b', 'main');
+  git(seed, 'config', 'user.name', 'test');
+  git(seed, 'config', 'user.email', 'test@test.invalid');
+  fs.writeFileSync(path.join(seed, 'schema-version'), '2\n');
+  git(seed, 'add', '.');
+  git(seed, 'commit', '-m', 'init');
+  git(seed, 'remote', 'add', 'origin', bare);
+  git(seed, 'push', '-u', 'origin', 'main');
+
+  const consumer = tmpRepoWithRemote();
+  const keyFile = path.join(root, 'key');
+  fs.writeFileSync(keyFile, `${crypto.randomBytes(32).toString('base64')}\n`, {
+    mode: 0o600,
+  });
+  consumer.write(
+    '.agents/handoff.config.json',
+    `${JSON.stringify({
+      version: 3,
+      tasks: {
+        enabled: true,
+        project: 'chat-vibecora',
+        ledger: bare,
+        conductor: '@rafaspol',
+        cacheDir: path.join(root, 'cache'),
+        keyFile,
+      },
+    })}\n`,
+  );
+  consumer.git('add', '.agents/handoff.config.json');
+  consumer.git('commit', '-qm', 'config task system');
+  return {
+    root,
+    bare,
+    consumer,
+    cleanup() {
+      assert.deepEqual(
+        fs.readdirSync(root).filter(name => name.startsWith('cache.operation-')),
+        [],
+        'task commands must dispose their ledger snapshots, including reads and failures',
+      );
+      consumer.cleanup();
+      fs.rmSync(root, { recursive: true, force: true });
+    },
+  };
+}
+
+export function propose(repo, id, rank, dependencies = []) {
+  return runCli(repo.dir, [
+    'task',
+    'propose',
+    'add',
+    '--task-id',
+    id,
+    '--title',
+    `Tarefa ${id}`,
+    '--objective',
+    `Fazer ${id}`,
+    '--done-when',
+    `${id} verificada`,
+    '--suggested-rank',
+    String(rank),
+    '--reason',
+    'descoberta objetiva',
+    ...agentArgs('origin-agent'),
+    ...dependencies.flatMap((dependency) => ['--depends-on', dependency]),
+    '--json',
+  ]);
+}

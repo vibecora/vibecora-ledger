@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+import { NO_SNAPSHOT, usesSnapshot } from '../config.mjs';
 import { buildRunEvent } from '../schema.mjs';
 import { parseYaml } from '../yaml.mjs';
 
@@ -8,6 +9,10 @@ import { parseYaml } from '../yaml.mjs';
 // mesmo run_id não faz nada (idempotente).
 
 export function run(args, { cwd, config }) {
+  if (!usesSnapshot(config)) {
+    console.error(`finalize: ${NO_SNAPSHOT}`);
+    return 2;
+  }
   const handoffPath = path.resolve(cwd, config.files.handoff);
   if (!fs.existsSync(handoffPath)) {
     console.error(`retrato não encontrado: ${handoffPath} (rode "new" antes).`);

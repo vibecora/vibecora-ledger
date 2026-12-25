@@ -1,6 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+import { NO_SNAPSHOT, taskConfig, usesSnapshot } from '../config.mjs';
+import { makeGitFacts } from '../gitFacts.mjs';
+import { formatBriefing, taskBriefing } from '../tasks/briefing.mjs';
+import { currentBoard, withLedger } from '../tasks/ledger.mjs';
 import { detectVersion, summarizeV2 } from '../legacyV2.mjs';
 import { parseYaml } from '../yaml.mjs';
 
@@ -77,7 +81,31 @@ function printText(b) {
   }
 }
 
+// Onde a tarefa parou, lido do ledger. Não reivindica nem escreve.
+async function briefTask(args, { cwd, config }) {
+  try {
+    const tasks = taskConfig(config);
+    return await withLedger(tasks, (repo) => {
+      const briefing = taskBriefing(currentBoard(repo, tasks.project), args.taskId, {
+        now: new Date(), staleHours: tasks.staleHours,
+        commitExists: makeGitFacts({ cwd, mainRef: config.git?.mainRef || 'main' }).commitExists,
+      });
+      if (!briefing) throw new Error(`Tarefa inexistente: ${args.taskId || '(id vazio)'}.`);
+      console.log(args.json ? JSON.stringify(briefing, null, 2) : formatBriefing(briefing));
+      return 0;
+    });
+  } catch (error) {
+    console.error(error.message);
+    return 2;
+  }
+}
+
 export function run(args, { cwd, config }) {
+  if (args.taskId !== undefined) return briefTask(args, { cwd, config });
+  if (!usesSnapshot(config)) {
+    console.error(`brief: ${NO_SNAPSHOT} Use brief --task-id <id>.`);
+    return 2;
+  }
   const handoffPath = path.resolve(cwd, config.files.handoff);
   if (!fs.existsSync(handoffPath)) {
     console.error(`retrato não encontrado: ${handoffPath}`);

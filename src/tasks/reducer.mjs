@@ -337,7 +337,8 @@ export function reduceTaskEvents(events, { project = 'unknown' } = {}) {
     // Fora da tarefa de propósito: as listas copiam a tarefa inteira.
     if (touched && event.note) {
       (board.notes[touched.id] ||= []).push({
-        claimEpoch: touched.claimEpoch, agent: touched.owner, at: event.at, on: event.type, note: event.note,
+        claimEpoch: touched.claimEpoch, agent: touched.owner, at: event.at, on: event.type,
+        checkpointEpoch: touched.checkpoint?.epoch ?? 0, revisedAt: touched.lastRevision?.at || null, note: event.note,
       });
     }
     if (touched && event.at && !NOT_ACTIVITY.has(event.type)) touched.lastActivityAt = event.at;

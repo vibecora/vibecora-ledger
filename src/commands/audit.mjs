@@ -4,6 +4,7 @@ import path from 'node:path';
 
 import { makeAncestry } from '../ancestry.mjs';
 import { makeClassifier } from '../classify.mjs';
+import { usesSnapshot } from '../config.mjs';
 import { makeGitFacts } from '../gitFacts.mjs';
 import { collectQuave } from '../quave/adapter.mjs';
 import { reconcile } from '../reconcile.mjs';
@@ -93,17 +94,18 @@ async function collectApiRelease(config) {
 }
 
 export async function run(args, { cwd, config }) {
-  const handoffPath = path.resolve(cwd, config.files.handoff);
-  let snapshot;
-  try {
-    snapshot = parseYaml(fs.readFileSync(handoffPath, 'utf8'));
-  } catch (e) {
-    console.error(`audit: não consegui ler o retrato: ${e.message}`);
-    return 2;
-  }
-
   const mainRef = config.git?.mainRef || 'main';
   const git = makeGitFacts({ cwd, mainRef });
+  // Sem retrato, o que se compara com o publicado é o commit deste clone.
+  let snapshot = { code: { commit: git.headCommit() } };
+  if (usesSnapshot(config)) {
+    try {
+      snapshot = parseYaml(fs.readFileSync(path.resolve(cwd, config.files.handoff), 'utf8'));
+    } catch (e) {
+      console.error(`audit: não consegui ler o retrato: ${e.message}`);
+      return 2;
+    }
+  }
   const classifier = makeClassifier(config);
 
   const ancestry = makeAncestry(git, classifier);

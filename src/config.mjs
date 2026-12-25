@@ -148,3 +148,16 @@ export function loadConfig(cwd = process.cwd(), override) {
   }
   return { config: deepMerge(DEFAULT_CONFIG, parsed), path: file, exists: true };
 }
+
+export function taskConfig(config) {
+  const tasks = config.tasks || {};
+  if (!tasks.enabled) throw new Error('Sistema de tarefas desativado na configuração.');
+  for (const field of ['project', 'ledger']) {
+    if (!tasks[field]) throw new Error(`tasks.${field} é obrigatório.`);
+  }
+  return tasks;
+}
+
+// `files.handoff` nulo = a passagem mora no ledger e o projeto não tem retrato.
+export const usesSnapshot = (config) => Boolean(config.files.handoff);
+export const NO_SNAPSHOT = 'este projeto não usa retrato (files.handoff nulo): a passagem está no ledger.';

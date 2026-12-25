@@ -7,6 +7,9 @@ import { readConstraintIds, validateConstraints } from '../constraints.mjs';
 import { makeGitFacts, REMOTE_TIMEOUT_MS } from '../gitFacts.mjs';
 import { evaluateOpening } from '../opening.mjs';
 import { parseYaml } from '../yaml.mjs';
+import { taskConfig, usesSnapshot } from '../config.mjs';
+import { formatBriefing, formatQueueSummary, queueSummary, taskBriefing } from '../tasks/briefing.mjs';
+import { currentBoard, withLedger } from '../tasks/ledger.mjs';
 import { run as briefRun } from './brief.mjs';
 
 // `vibecora-handoff start` — o PRIMEIRO comando de uma sessão.
@@ -111,6 +114,32 @@ function historicalConstraintIds(git, filePath, limit) {
   return [...seen];
 }
 
+// As travas de hoje, as que já existiram e o formato do arquivo.
+export function readConstraints({ cwd, config, git }) {
+  const file = config.files.constraints;
+  let current = { active: [], retired: [] };
+  let errors = [];
+  if (file && fs.existsSync(path.resolve(cwd, file))) {
+    const text = fs.readFileSync(path.resolve(cwd, file), 'utf8');
+    current = readConstraintIds(text);
+    try {
+      errors = validateConstraints(parseYaml(text));
+    } catch {
+      errors = ['constraints: o arquivo não é YAML válido.'];
+    }
+  }
+  return {
+    readings: {
+      currentConstraints: current.active,
+      historicalConstraints: file
+        ? historicalConstraintIds(git, file, config.start?.constraintsHistoryLimit ?? 50)
+        : [],
+      retiredConstraints: current.retired,
+    },
+    errors,
+  };
+}
+
 export async function collectReadings({ cwd, config, env = process.env }) {
   const git = makeGitFacts({ cwd, mainRef: config.git?.mainRef || 'main' });
 
@@ -138,8 +167,9 @@ export async function collectReadings({ cwd, config, env = process.env }) {
     if (!git.commitExists(sha)) missingBranches.push(name);
   }
 
-  const handoffPath = path.resolve(cwd, config.files.handoff);
-  const snapshotPresent = fs.existsSync(handoffPath);
+  const snapshotUsed = usesSnapshot(config);
+  const handoffPath = snapshotUsed && path.resolve(cwd, config.files.handoff);
+  const snapshotPresent = snapshotUsed && fs.existsSync(handoffPath);
   let snapshot = null;
   if (snapshotPresent) {
     try {
@@ -158,38 +188,17 @@ export async function collectReadings({ cwd, config, env = process.env }) {
       git.snapshotRelation(snapshotCommit, 'origin/HEAD'))
     : null;
 
-  const constraintsFile = config.files.constraints;
-  let current = { active: [], retired: [] };
-  let constraintErrors = [];
-  if (constraintsFile) {
-    const p = path.resolve(cwd, constraintsFile);
-    if (fs.existsSync(p)) {
-      const text = fs.readFileSync(p, 'utf8');
-      current = readConstraintIds(text);
-      try {
-        constraintErrors = validateConstraints(parseYaml(text));
-      } catch {
-        constraintErrors = ['constraints: o arquivo não é YAML válido.'];
-      }
-    }
-  }
+  const constraints = readConstraints({ cwd, config, git });
 
   const readings = {
     openPrs: openPrs || [],
     missingBranches,
     commitsBehind,
+    snapshotUsed,
     snapshotPresent,
     snapshotCommit,
     snapshotRelation,
-    currentConstraints: current.active,
-    historicalConstraints: constraintsFile
-      ? historicalConstraintIds(
-          git,
-          constraintsFile,
-          config.start?.constraintsHistoryLimit ?? 50,
-        )
-      : [],
-    retiredConstraints: current.retired,
+    ...constraints.readings,
     productionChecked: Boolean(published),
   };
 
@@ -205,12 +214,43 @@ export async function collectReadings({ cwd, config, env = process.env }) {
       relation_to_published: snapshotRelation,
     },
     published: published?.commit ? published.commit.slice(0, 7) : null,
-    constraints: current.active,
+    constraints: constraints.readings.currentConstraints,
     remote_read: heads !== null,
     prs_read: openPrs !== null,
   };
 
-  return { readings, measured, constraintErrors };
+  return { readings, measured, constraintErrors: constraints.errors };
+}
+
+// Uma leitura do ledger para a fila e para a tarefa pedida. Falhar aqui não
+// muda o veredito, que é do Git e das travas, mas a abertura diz que é parcial.
+async function readQueue(args, { cwd, config }) {
+  if (!config.tasks?.enabled) return null;
+  try {
+    const tasks = taskConfig(config);
+    return await withLedger(tasks, (repo) => {
+      const board = currentBoard(repo, tasks.project);
+      const clock = { now: new Date(), staleHours: tasks.staleHours };
+      const { commitExists } = makeGitFacts({ cwd, mainRef: config.git?.mainRef || 'main' });
+      return {
+        read: true,
+        queue: queueSummary(board, clock),
+        ...(args.taskId ? { briefing: taskBriefing(board, args.taskId, { ...clock, commitExists }) } : {}),
+      };
+    });
+  } catch (error) {
+    return { read: false, error: error.message };
+  }
+}
+
+function printQueue(args, ledger) {
+  if (!ledger) return;
+  if (!ledger.read) {
+    console.log(`\nLEITURA PARCIAL — a fila não foi lida: ${ledger.error}\n  Não assuma nem entregue tarefa antes de conseguir ler o ledger.`);
+    return;
+  }
+  console.log(`\n${formatQueueSummary(ledger.queue)}`);
+  if (args.taskId) console.log(`\n${ledger.briefing ? formatBriefing(ledger.briefing) : `Tarefa inexistente: ${args.taskId}.`}`);
 }
 
 export async function run(args, { cwd = process.cwd(), config, configInfo }) {
@@ -220,7 +260,8 @@ export async function run(args, { cwd = process.cwd(), config, configInfo }) {
   });
 
   const state = evaluateOpening(readings);
-  const payload = { ...state, measured };
+  const ledger = await readQueue(args, { cwd, config });
+  const payload = { ...state, measured, ...(ledger ? { ledger } : {}) };
 
   if (args.json) {
     // Sem o brief: a saída precisa continuar parseável.
@@ -233,7 +274,7 @@ export async function run(args, { cwd = process.cwd(), config, configInfo }) {
   const line = (k, v) => console.log(`  ${String(k).padEnd(12)} ${v ?? '—'}`);
   console.log('── medido ──');
   line('clone', `${measured.head ?? '—'} (${measured.branch ?? '—'})`);
-  line(
+  if (readings.snapshotUsed) line(
     'retrato',
     measured.snapshot.commit
       ? `${measured.snapshot.commit}${
@@ -263,13 +304,16 @@ export async function run(args, { cwd = process.cwd(), config, configInfo }) {
     console.log('BLOQUEADO — não comece a trabalhar antes de resolver:');
     for (const r of state.reasons) console.log(`  - ${r}`);
   } else {
-    console.log('LIVRE — o estado medido não contradiz o retrato.');
+    console.log(`LIVRE — ${readings.snapshotUsed ? 'o estado medido não contradiz o retrato.' : 'nada no estado medido impede de começar.'}`);
   }
   for (const n of state.notes) console.log(`  (aviso) ${n}`);
   // Formato do arquivo de travas: informa, nunca bloqueia. Validar formato não
   // é medir estado, e um bloqueio por YAML feio é o alarme que ensina a
   // contornar o mecanismo.
   for (const e of constraintErrors) console.log(`  (aviso) ${e}`);
+
+  printQueue(args, ledger);
+  if (!readings.snapshotUsed) return state.blocked ? 1 : 0;
 
   // Sem retrato não há o que resumir, e chamar o brief só produziria um erro
   // que não é erro nenhum — é um projeto começando.
@@ -289,7 +333,7 @@ export async function run(args, { cwd = process.cwd(), config, configInfo }) {
 
   // Chamada direta, não `npx`: dentro do próprio pacote uma resolução externa
   // só pode falhar, e o `brief` já imprime em stdout e devolve número.
-  const briefCode = await briefRun({ ...args, json: false }, { cwd, config, configInfo });
+  const briefCode = await briefRun({ ...args, json: false, taskId: undefined }, { cwd, config, configInfo });
   if (briefCode !== 0) {
     // O retrato ilegível não contamina o veredito do `start`: quem decide o
     // código de saída é a medição.
