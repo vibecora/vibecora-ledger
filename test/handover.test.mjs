@@ -175,6 +175,17 @@ test('start sem retrato mostra a fila numa leitura só do ledger, e a tarefa ped
     assert.equal(json.ledger.read, true);
     assert.equal(json.ledger.queue.next.id, 'primeira');
     assert.equal(json.detectors.snapshot_stale.fired, false);
+
+    const away = path.join(fixture.root, 'outro');
+    git(fixture.root, 'clone', '-q', git(repo.dir, 'remote', 'get-url', 'origin'), away);
+    git(away, 'config', 'user.name', 'x');
+    git(away, 'config', 'user.email', 'x@test.invalid');
+    git(away, 'commit', '-q', '--allow-empty', '-m', 'trabalho alheio');
+    git(away, 'push', '-q', 'origin', 'HEAD:refs/heads/alheia');
+    const blocked = runCli(repo.dir, ['start', '--task-id', 'primeira'], { env });
+    assert.equal(blocked.code, 1);
+    assert.doesNotMatch(blocked.out, /Próxima executável/);
+    assert.match(blocked.out, /primeira verificada/);
   } finally {
     fixture.cleanup();
   }

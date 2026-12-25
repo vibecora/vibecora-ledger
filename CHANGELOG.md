@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.8.2] — 2026-12-25
+
+- `start` bloqueado não mostra mais a fila; só a tarefa pedida por `--task-id`.
+
 ## [0.8.1] — 2026-12-25
 
 - `brief --task-id` mostra a branch e o commit em que a nota foi escrita. Já eram

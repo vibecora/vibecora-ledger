@@ -243,13 +243,14 @@ async function readQueue(args, { cwd, config }) {
   }
 }
 
-function printQueue(args, ledger) {
+function printQueue(args, ledger, blocked) {
   if (!ledger) return;
   if (!ledger.read) {
     console.log(`\nLEITURA PARCIAL — a fila não foi lida: ${ledger.error}\n  Não assuma nem entregue tarefa antes de conseguir ler o ledger.`);
     return;
   }
-  console.log(`\n${formatQueueSummary(ledger.queue)}`);
+  // Fila oferecida numa sessão que não deveria começar convida a contornar o bloqueio.
+  console.log(blocked ? '\nA fila aparece quando a abertura estiver livre.' : `\n${formatQueueSummary(ledger.queue)}`);
   if (args.taskId) console.log(`\n${ledger.briefing ? formatBriefing(ledger.briefing) : `Tarefa inexistente: ${args.taskId}.`}`);
 }
 
@@ -312,7 +313,7 @@ export async function run(args, { cwd = process.cwd(), config, configInfo }) {
   // contornar o mecanismo.
   for (const e of constraintErrors) console.log(`  (aviso) ${e}`);
 
-  printQueue(args, ledger);
+  printQueue(args, ledger, state.blocked);
   if (!readings.snapshotUsed) return state.blocked ? 1 : 0;
 
   // Sem retrato não há o que resumir, e chamar o brief só produziria um erro

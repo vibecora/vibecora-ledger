@@ -1,6 +1,6 @@
 {
   "name": "vibecora-ledger",
-  "version": "0.8.1",
+  "version": "0.8.2",
   "description": "Fila de tarefas e passagem entre agentes de código, num ledger Git que é seu.",
   "keywords": [
     "ledger",
