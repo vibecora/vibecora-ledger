@@ -933,6 +933,33 @@ for (const withCheckpoint of [false, true]) {
   });
 }
 
+test('id vazio, em branco ou sem valor é recusado antes de tocar o ledger', () => {
+  const fixture = setup();
+  try {
+    approvedQueue(fixture, ['primeira'], ['segunda']);
+    const head = () => git(fixture.bare, 'rev-parse', 'main');
+    const refuses = (args) => {
+      const before = head();
+      const result = runCli(fixture.consumer.dir, ['task', ...args]);
+      assert.equal(result.code, 2, JSON.stringify(args));
+      assert.equal(JSON.parse(result.out).refused.code, 'ID_REQUIRED', JSON.stringify(args));
+      assert.equal(head(), before);
+    };
+    const who = [...agentArgs('a'), '--json'];
+    for (const action of ['next', 'claim']) {
+      for (const value of ['', '  ']) refuses([action, '--task-id', value, ...who]);
+      refuses([action, '--task-id', ...who]); // seguido de outra opção
+      refuses([action, ...who, '--task-id']); // no fim da linha
+    }
+
+    // Sem a opção, next segue a fila; com id válido, claim escolhe.
+    assert.equal(JSON.parse(taskAs(fixture, 'a', 'next', '--quota-remaining', '80').out).task.id, 'primeira');
+    assert.equal(JSON.parse(taskAs(fixture, 'b', 'claim', '--task-id', 'segunda').out).task.id, 'segunda');
+    refuses(['arm', '--task-id', '', '--claim-epoch', '1', ...who]); // não cai na única ativa do agente
+    refuses(['resume', '--claim', '', ...who]);
+  } finally { fixture.cleanup(); }
+});
+
 test('sem condutor configurado, aprovar pede a definição e nada é gravado', () => {
   const fixture = setup();
   try {

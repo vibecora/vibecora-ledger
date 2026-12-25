@@ -46,6 +46,8 @@ Opções gerais:
   -h, --help
 `;
 
+const ID_FLAGS = new Set(['--task-id', '--claim']);
+
 function parseArgs(argv) {
   const args = { _: [], json: false, extraClass: [], dependsOn: [] };
   const valueFlags = new Map([
@@ -90,6 +92,8 @@ function parseArgs(argv) {
     else if (a === '-h' || a === '--help') args.help = true;
     else if (a === '--extra-class') args.extraClass.push(argv[++i]);
     else if (a === '--depends-on') args.dependsOn.push(argv[++i]);
+    // Id não começa com hífen: a opção seguinte não é o valor que faltou.
+    else if (ID_FLAGS.has(a) && argv[i + 1]?.startsWith('-')) args[valueFlags.get(a)] = '';
     else if (valueFlags.has(a)) args[valueFlags.get(a)] = argv[++i];
     else args._.push(a);
   }

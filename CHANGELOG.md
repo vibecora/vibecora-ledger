@@ -7,6 +7,8 @@
   seguinte liberava a execução sem decisão.
 - **Correção:** `finish --integrated --integrated-commit` recusa
   (`INCOMPLETE_DELIVERY`) a entrega com commit revertido na main e não reaplicado.
+- **Correção:** `--task-id` ou `--claim` vazio é recusado (`ID_REQUIRED`). Antes
+  `task next --task-id ""` assumia a primeira tarefa da fila.
 
 ## [0.7.0] — 2026-12-19
 

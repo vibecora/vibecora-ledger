@@ -49,6 +49,10 @@ npx vibecora-handoff task claim --task-id <id> --reason "<por que antes da prime
 `--reason` só é exigido quando a tarefa não é a próxima executável; fica no
 claim (`choice`) e a fila não muda.
 
+`--task-id` ou `--claim` (de `resume`) vazio, só com espaços ou sem valor é
+recusado com `ID_REQUIRED` em todos os comandos de tarefa; nunca vale como opção
+ausente.
+
 Uma tarefa ativa está **parada** quando não tem impedimento nem evento próprio
 há `tasks.staleHours` (padrão 72). `task list` a marca (`stale` em `--json`).
 Quem espera algo registra `task block`, e não conta como parado. Não há sinal

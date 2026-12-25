@@ -53,6 +53,16 @@ function required(value, label) {
   return value;
 }
 
+// Opção sem valor não é opção ausente: numa automação, a variável vazia faria a
+// CLI escolher a tarefa no lugar de quem chamou.
+function requireGivenIds(args) {
+  for (const [key, flag] of [['taskId', '--task-id'], ['claim', '--claim']]) {
+    if (Object.hasOwn(args, key) && !args[key]?.trim()) {
+      throw new TaskRefusal('ID_REQUIRED', `${flag} veio sem valor; informe o id ou retire a opção.`);
+    }
+  }
+}
+
 // A identidade de quem registra uma aprovação, quando informada. Ausência não
 // é erro aqui (o condutor pode rodar o comando), mas identidade pela metade
 // continua sendo.
@@ -747,6 +757,7 @@ export async function run(args, ctx) {
     if (args.waiting !== undefined && (action !== 'list' || args.waiting !== 'conductor')) {
       throw new Error('Use task list --waiting conductor.');
     }
+    requireGivenIds(args);
     const tasks = taskConfig(ctx.config);
     return await withLedger(tasks, async (repo) => {
       let result;
