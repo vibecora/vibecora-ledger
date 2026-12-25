@@ -22,7 +22,7 @@ import { IMPEDIMENTS, isReleased, waitingConductor } from '../tasks/impediment.m
 import { REFUSALS, TaskRefusal } from '../tasks/refusal.mjs';
 import { checkpointOrigin, takeoverRecord } from '../tasks/takeover.mjs';
 import { approvalNote, approvalProvenance } from '../tasks/approvalProvenance.mjs';
-import { readMeasurement, resourceDecision } from '../tasks/measurements.mjs';
+import { measurementFile, readMeasurement, resourceDecision } from '../tasks/measurements.mjs';
 import { persistCandidate, recoverCandidate } from '../tasks/candidate.mjs';
 import { verifyIntegration } from '../tasks/integration.mjs';
 import {
@@ -173,10 +173,11 @@ function formatList(board, { now = new Date(), staleHours } = {}) {
   return lines.join('\n');
 }
 
-function formatWaiting({ proposals, tasks, uncoded }) {
+function formatWaiting({ proposals, tasks, deferred, uncoded }) {
   const lines = [`Esperam o condutor: ${proposals.length + tasks.length}`];
   for (const { id, kind, title } of proposals) lines.push(`  decidir ${id}: ${kind} — ${title}`);
   for (const { id, reason, since } of tasks) lines.push(`  ${id} (${since.slice(0, 10)}): ${reason}`);
+  if (deferred.length) lines.push(`Adiadas: ${deferred.length}`);
   if (uncoded.length) lines.push(`Impedimento antigo sem código: ${uncoded.join(', ')}`);
   return lines.join('\n');
 }
@@ -443,7 +444,7 @@ function claimTask(args, ctx, repo, tasks, task, agent, record = {}) {
   const measurement = readMeasurement({
     args,
     ledgerRepo: repo,
-    cacheFile: path.join(`${ledgerCacheDir(tasks)}.measurements`, `${tasks.project}.json`),
+    cacheFile: path.join(`${ledgerCacheDir(tasks)}.measurements`, measurementFile(tasks.project, agent)),
     project: tasks.project,
     cacheMinutes: tasks.measurementCacheMinutes,
   });
@@ -541,6 +542,10 @@ function setImpediment(args, repo, tasks, blocked) {
   const agent = optionalAgent(args);
   if (blocked && !Object.hasOwn(IMPEDIMENTS, args.code || '')) {
     throw new TaskRefusal('CODE_REQUIRED', `Informe --code ${Object.keys(IMPEDIMENTS).join('|')}.`);
+  }
+  // Adiar tira a tarefa da lista do condutor: sem dizer qual decisão, ela sumiria.
+  if (blocked && args.code === 'DEFERRED' && !args.reason && !task.impediment) {
+    throw new TaskRefusal('REASON_REQUIRED', `Diga em --reason quando o condutor adiou ${taskId} e o que a faz voltar.`);
   }
   if (blocked && args.code === 'RELEASED' &&
       !(task.status === 'active' && sameAgent(task.owner, agent))) {

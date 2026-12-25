@@ -5,6 +5,7 @@ export const IMPEDIMENTS = Object.freeze({
   DEPENDENCY: 'depende de outra tarefa',
   ENVIRONMENT: 'falta ambiente, acesso ou aparelho',
   EXTERNAL: 'espera um terceiro',
+  DEFERRED: 'adiada por decisão do condutor',
   RELEASED: 'devolvida pelo titular',
 });
 
@@ -15,6 +16,7 @@ const OPEN = new Set(['approved', 'active', 'ready']);
 
 // Só o que depende do condutor. Impedimento antigo, sem código, sai à parte:
 // não dá para saber de quem ele depende, e omitir seria afirmar que não é dele.
+// Adiar já é decisão tomada: a adiada não cobra outra.
 export function waitingConductor(board) {
   const impeded = Object.values(board.tasks)
     .filter((task) => OPEN.has(task.status) && task.impediment);
@@ -25,6 +27,7 @@ export function waitingConductor(board) {
       .map(({ id, kind, taskId }) => ({ id, kind, taskId, title: board.tasks[taskId].title })),
     tasks: impeded.filter((task) => task.impediment.code === 'CONDUCTOR')
       .map(({ id, title, impediment }) => ({ id, title, reason: impediment.reason, since: impediment.at })),
+    deferred: impeded.filter((task) => task.impediment.code === 'DEFERRED').map((task) => task.id),
     uncoded: impeded.filter((task) => !task.impediment.code).map((task) => task.id),
   };
 }

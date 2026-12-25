@@ -7,7 +7,7 @@ comum da Vibecora. Aqui só o que o código não diz.
 | Para | Use |
 |---|---|
 | fila | `node bin/vibecora-handoff.mjs task list` |
-| plano vigente e o que ficou de fora | `ledger:projects/vibecora-agent-handoff/planning/v07.md` |
+| plano vigente e o que ficou de fora | `ledger:projects/vibecora-agent-handoff/planning/v08-redesenho.md` (e `v07.md`) |
 | contrato dos comandos | `docs/tasks.md` |
 | gate antes de integrar | `npm test` |
 

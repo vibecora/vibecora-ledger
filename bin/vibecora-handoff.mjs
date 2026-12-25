@@ -35,7 +35,7 @@ Opções gerais:
   --recorded-at <iso>  new: recorded_at explícito (default: agora, em UTC)
   --agent-type <tipo> --agent-id <id>  identidade para ações de tarefa
   --waiting conductor  task list: só o que espera decisão ou ação do condutor
-  --code <CÓDIGO>   task block: CONDUCTOR|DEPENDENCY|ENVIRONMENT|EXTERNAL|RELEASED
+  --code <CÓDIGO>   task block: CONDUCTOR|DEPENDENCY|ENVIRONMENT|EXTERNAL|DEFERRED|RELEASED
                     (RELEASED devolve a tarefa para outro agente assumir)
   --without-checkpoint  task claim: assume tarefa parada sem restaurar a cópia salva
   --kind editorial|scope  task revise: obrigatório ao mudar objetivo ou aceite

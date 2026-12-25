@@ -178,10 +178,12 @@ com `task unblock`. O código é o que os agentes leem:
 | `DEPENDENCY` | depende de outra tarefa |
 | `ENVIRONMENT` | falta ambiente, acesso ou aparelho |
 | `EXTERNAL` | espera um terceiro |
+| `DEFERRED` | adiada por decisão do condutor; exige `--reason` e só volta com decisão nova |
 | `RELEASED` | o titular devolve a tarefa ativa; outro agente assume sem aprovação |
 
 `task list --waiting conductor` mostra só propostas pendentes e tarefas
-`CONDUCTOR`. Impedimento gravado antes da 0.7 não tem código e sai em `uncoded`;
+`CONDUCTOR`; das adiadas, informa a contagem (`deferred` no JSON traz os ids).
+Impedimento gravado antes da 0.7 não tem código e sai em `uncoded`;
 repetir `task block` só com `--code` o classifica e conserva o texto.
 `takeable`, em `task list --json`, traz as tarefas paradas ou devolvidas.
 
@@ -200,7 +202,8 @@ concluídas ou de impedimento registrado; não muda a prioridade.
 
 ## Recursos e checkpoint
 
-A medição só ocorre em `task next` e é reutilizada por até 15 minutos. Valores
+A medição ocorre em `task next` e `task claim` e é reutilizada por até 15 minutos,
+só pelo agente que a informou. Valores
 devem vir de uma fonte confiável do host; o que não puder ser medido fica
 `unknown`. Se qualquer recurso conhecido estiver em 20% ou menos, um checkpoint
 cifrado é persistido no mesmo commit do claim, antes de a tarefa ser liberada.

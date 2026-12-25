@@ -2,6 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 
+import { agentRef } from './agentIdentity.mjs';
+
 function percent(value, label) {
   if (value == null || value === '' || value === 'unknown') return null;
   const parsed = Number(value);
@@ -9,6 +11,12 @@ function percent(value, label) {
     throw new Error(`${label} precisa estar entre 0 e 100, ou unknown.`);
   }
   return parsed;
+}
+
+// Cota e contexto são de quem mediu: outro agente não os herda.
+export function measurementFile(project, agent) {
+  const owner = crypto.createHash('sha256').update(agentRef(agent)).digest('hex').slice(0, 16);
+  return `${project}-${owner}.json`;
 }
 
 export function measurementCachePath(ledgerRepo, project) {

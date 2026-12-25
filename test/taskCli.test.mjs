@@ -405,9 +405,10 @@ test('medição é reutilizada por quinze minutos sem novo input', () => {
     '--json',
   ]);
   assert.equal(first.code, 0, first.err);
-  const cache = path.join(fixture.root, 'cache.measurements', 'chat-vibecora.json');
-  assert.equal(fs.existsSync(cache), true);
-  const measured = JSON.parse(fs.readFileSync(cache, 'utf8'));
+  const cache = path.join(fixture.root, 'cache.measurements');
+  const [file, ...others] = fs.readdirSync(cache);
+  assert.deepEqual(others, []);
+  const measured = JSON.parse(fs.readFileSync(path.join(cache, file), 'utf8'));
   assert.equal(measured.quotaRemainingPercent, 21);
   const secondTask = JSON.parse(propose(fixture.consumer, 'task-b', 2).out);
   runCli(fixture.consumer.dir, [
@@ -417,9 +418,49 @@ test('medição é reutilizada por quinze minutos sem novo input', () => {
     'task', 'next', ...agentArgs('agent-b'), '--json',
   ]);
   assert.equal(second.code, 0, second.err);
-  assert.equal(JSON.parse(second.out).measurement.cached, true);
-  assert.equal(JSON.parse(second.out).measurement.quotaRemainingPercent, 21);
+  assert.equal(JSON.parse(second.out).measurement.cached, false);
+  assert.equal(JSON.parse(second.out).measurement.quotaRemainingPercent, null,
+    'quem não informa a cota não herda a de outro agente');
+  const thirdTask = JSON.parse(propose(fixture.consumer, 'task-c', 3).out);
+  runCli(fixture.consumer.dir, [
+    'task', 'approve', thirdTask.proposalId, '--approval-ref', 'thread:c', '--approval-summary', 'aprovado no teste',
+  ]);
+  const third = JSON.parse(runCli(fixture.consumer.dir, [
+    'task', 'next', ...agentArgs('agent-a'), '--json',
+  ]).out);
+  assert.equal(third.measurement.cached, true);
+  assert.equal(third.measurement.quotaRemainingPercent, 21);
   fixture.cleanup();
+});
+
+test('adiada continua na fila, bloqueada, e não cobra o condutor', () => {
+  const fixture = setup();
+  try {
+    const { dir } = fixture.consumer;
+    const task = (...args) => runCli(dir, ['task', ...args, '--json']);
+    const proposal = JSON.parse(propose(fixture.consumer, 'depois', 1).out);
+    task('approve', proposal.proposalId, '--approval-ref', 'thread:a', '--approval-summary', 'aprovado no teste');
+
+    const semMotivo = task('block', '--task-id', 'depois', '--code', 'DEFERRED');
+    assert.equal(JSON.parse(semMotivo.out).refused.code, 'REASON_REQUIRED');
+    assert.equal(JSON.parse(task('list').out).priorities[0].impediment, null, 'a recusa não grava');
+
+    task('block', '--task-id', 'depois', '--code', 'CONDUCTOR', '--reason', 'Adiada em thread:b');
+    assert.equal(task('block', '--task-id', 'depois', '--code', 'DEFERRED').code, 0, 'recodificar aproveita o motivo');
+
+    const [item] = JSON.parse(task('list').out).priorities;
+    assert.deepEqual([item.status, item.blockers.code, item.blockers.impediment],
+      ['approved', 'DEFERRED', 'Adiada em thread:b']);
+    const waiting = JSON.parse(task('list', '--waiting', 'conductor').out);
+    assert.deepEqual([waiting.tasks, waiting.deferred], [[], ['depois']]);
+    const text = runCli(dir, ['task', 'list', '--waiting', 'conductor']).out;
+    assert.match(text, /Esperam o condutor: 0/);
+    assert.match(text, /Adiadas: 1/);
+    assert.notEqual(task('next', ...agentArgs('agent-a')).code, 0);
+    assert.equal(JSON.parse(task('claim', '--task-id', 'depois', ...agentArgs('agent-a')).out).refused.code, 'IMPEDED');
+  } finally {
+    fixture.cleanup();
+  }
 });
 
 test('task resume transfere o claim e restaura em worktree isolada', () => {

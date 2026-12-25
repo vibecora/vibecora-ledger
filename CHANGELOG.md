@@ -1,5 +1,12 @@
 # Changelog
 
+## [Não lançada]
+
+- `task block --code DEFERRED` marca o que o condutor adiou. A tarefa continua
+  bloqueada na fila e sai de `task list --waiting conductor`, que informa quantas são.
+- **Correção:** a medição de cota vale só para o agente que a informou. Antes, outro
+  agente do mesmo projeto a herdava por 15 minutos.
+
 ## [0.7.1] — 2026-12-25
 
 **Compatibilidade:** nenhum campo ou evento novo. A 0.7.0 lê o ledger gravado
