@@ -42,3 +42,12 @@ test('a origem do checkpoint é derivada do histórico antigo e nunca vira progr
   const passed = reduceTaskEvents([...during, claim(B, 2, '2026-12-04T00:00:00Z')]);
   assert.deepEqual(checkpointOrigin(passed.tasks.t), { claimEpoch: 1, agent: A, current: false });
 });
+
+test('devolução gravada pela 0.7.0 sobre outro impedimento continua legível', () => {
+  const impeded = (code) => event('task_impeded', '2026-12-20T00:00:00Z', { taskId: 't', agent: A, code, reason: code });
+  const history = [...base, claim(A, 1, '2026-12-19T00:00:00Z'), impeded('CONDUCTOR'), impeded('RELEASED')];
+  assert.equal(reduceTaskEvents(history).tasks.t.impediment.code, 'RELEASED');
+  const taken = reduceTaskEvents([...history,
+    event('task_impediment_cleared', '2026-12-21T00:00:00Z', { taskId: 't', agent: B }), claim(B, 2, '2026-12-21T00:00:00Z')]);
+  assert.deepEqual([taken.tasks.t.owner, taken.tasks.t.impediment], [B, null]);
+});

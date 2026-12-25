@@ -1,5 +1,11 @@
 # Changelog
 
+## [Não lançado]
+
+- **Correção:** `task block --code RELEASED` é recusado (`IMPEDED`) enquanto a
+  tarefa tiver outro impedimento. Antes a devolução o apagava, e o claim
+  seguinte liberava a execução sem decisão.
+
 ## [0.7.0] — 2026-12-19
 
 **Compatibilidade:** só acrescenta campos a eventos existentes. Leitores 0.6.0

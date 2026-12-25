@@ -536,6 +536,12 @@ function setImpediment(args, repo, tasks, blocked) {
       !(task.status === 'active' && sameAgent(task.owner, agent))) {
     throw new TaskRefusal('NOT_YOURS', `Só o titular devolve ${taskId}.`);
   }
+  // Devolver não resolve o que prende a tarefa: a devolução tomaria o lugar do
+  // impedimento, e o claim seguinte a encerraria sem ninguém ter decidido.
+  if (blocked && args.code === 'RELEASED' && task.impediment && !isReleased(task)) {
+    throw new TaskRefusal('IMPEDED',
+      `${taskId} ainda tem impedimento (${task.impediment.code || 'sem código'}: ${task.impediment.reason}). Devolva depois de task unblock; até lá, outro agente só assume com --approval-ref, e o impedimento continua.`);
+  }
   const event = newEvent(blocked ? 'task_impeded' : 'task_impediment_cleared', {
     taskId,
     // O texto sempre existe: leitores 0.6.0 não conhecem o código.

@@ -181,6 +181,10 @@ com `task unblock`. O código é o que os agentes leem:
 repetir `task block` só com `--code` o classifica e conserva o texto.
 `takeable`, em `task list --json`, traz as tarefas paradas ou devolvidas.
 
+`RELEASED` é recusado (`IMPEDED`) enquanto houver outro impedimento, com ou sem
+código: devolver não resolve a pendência. Trocar de titular, por `claim` ou
+`resume`, também a conserva; só `task unblock` a encerra.
+
 Isso não muda a posição da tarefa.
 
 ## Estados

@@ -890,6 +890,49 @@ test('titular devolve a tarefa e outro assume na hora, sem aprovação nem esper
   } finally { fixture.cleanup(); }
 });
 
+for (const withCheckpoint of [false, true]) {
+  test(`impedimento sobrevive à devolução e à troca de titular, ${withCheckpoint ? 'com' : 'sem'} checkpoint`, () => {
+    const fixture = setup();
+    try {
+      approvedQueue(fixture, ['tarefa']);
+      assert.equal(taskAs(fixture, 'a', 'next', '--quota-remaining', '80').code, 0);
+      if (withCheckpoint) {
+        assert.equal(taskAs(fixture, 'a', 'arm', '--task-id', 'tarefa', '--claim-epoch', '1').code, 0);
+      }
+      const block = (code, ...reason) => taskAs(fixture, 'a', 'block', '--task-id', 'tarefa', '--code', code, ...reason);
+      const waiting = () => JSON.parse(runCli(fixture.consumer.dir,
+        ['task', 'list', '--waiting', 'conductor', '--json']).out).tasks.map(({ reason }) => reason);
+      const head = () => git(fixture.bare, 'rev-parse', 'main');
+
+      for (const code of ['DEPENDENCY', 'ENVIRONMENT', 'EXTERNAL', 'CONDUCTOR']) {
+        assert.equal(block(code, '--reason', 'decidir o preço').code, 0);
+        const before = head();
+        assert.equal(JSON.parse(block('RELEASED').out).refused.code, 'IMPEDED');
+        assert.equal(head(), before);
+      }
+      assert.deepEqual(waiting(), ['decidir o preço']);
+
+      const take = withCheckpoint
+        ? ['resume', '--claim', 'tarefa', '--destination', path.join(fixture.root, 'b')]
+        : ['claim', '--task-id', 'tarefa'];
+      assert.equal(JSON.parse(taskAs(fixture, 'b', ...take).out).refused.code, 'OWNER_ACTIVE');
+      const taken = taskAs(fixture, 'b', ...take, '--approval-ref', 'test:troca', '--approval-summary', 'trocar o titular');
+      assert.equal(taken.code, 0, taken.err);
+      const [task] = JSON.parse(runCli(fixture.consumer.dir, ['task', 'list', '--json']).out).priorities;
+      assert.equal(task.owner.id, 'b');
+      assert.equal(task.blockers.blocked, true);
+      assert.deepEqual(waiting(), ['decidir o preço']);
+
+      // Decidido, o novo titular pode devolver; repetir a devolução é inócuo.
+      const asB = (...args) => taskAs(fixture, 'b', ...args, '--task-id', 'tarefa');
+      assert.equal(asB('unblock').code, 0);
+      assert.equal(asB('block', '--code', 'RELEASED').code, 0);
+      assert.equal(asB('block', '--code', 'RELEASED').code, 0);
+      assert.deepEqual(waiting(), []);
+    } finally { fixture.cleanup(); }
+  });
+}
+
 test('sem condutor configurado, aprovar pede a definição e nada é gravado', () => {
   const fixture = setup();
   try {
