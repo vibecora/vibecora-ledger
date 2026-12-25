@@ -1,6 +1,9 @@
 # Changelog
 
-## [Não lançado]
+## [0.7.1] — 2026-12-25
+
+**Compatibilidade:** nenhum campo ou evento novo. A 0.7.0 lê o ledger gravado
+por esta versão; para voltar, basta fixar a tag anterior.
 
 - **Correção:** `task block --code RELEASED` é recusado (`IMPEDED`) enquanto a
   tarefa tiver outro impedimento. Antes a devolução o apagava, e o claim
