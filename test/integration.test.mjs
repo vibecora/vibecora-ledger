@@ -170,3 +170,65 @@ test('merge dentro da entrega não é certificado commit a commit', () => {
       integratedCommit: git('rev-parse', 'HEAD'), evidenceRef: 'review:x' }), { code: 'INCOMPLETE_DELIVERY' });
   } finally { f.repo.cleanup(); }
 });
+
+test('patch revertido na main não conta como entregue; reaplicado, volta a contar', () => {
+  const f = fixture();
+  try {
+    const { git, write } = f.repo;
+    const A = f.commit;
+    write('second.txt', 'second part\n');
+    git('add', '.');
+    git('commit', '-qm', 'second');
+    const B = git('rev-parse', 'HEAD');
+    const verify = (candidateCommit, integratedCommit = git('rev-parse', 'main')) => () => f.verify({
+      task: { id: 't', candidateCommit }, integratedCommit, evidenceRef: 'review:x' });
+    const revert = () => { git('revert', '--no-edit', 'HEAD'); return git('rev-parse', 'HEAD'); };
+    const reverted = (...pairs) => (error) => {
+      assert.equal(error.code, 'INCOMPLETE_DELIVERY');
+      assert.match(error.message, new RegExp(`reverteu ${pairs.length} commit`));
+      for (const [commit, by] of pairs) {
+        assert.ok(error.message.includes(`${commit.slice(0, 12)} desfeito por ${by.slice(0, 12)}`), error.message);
+      }
+      return true;
+    };
+    advanceMain(f.repo);
+    const clean = git('rev-parse', 'HEAD');
+    const restart = () => git('reset', '-q', '--hard', clean);
+
+    git('cherry-pick', A); // A aplicado, A revertido, só B integrado
+    const undoA = revert();
+    git('cherry-pick', B);
+    assert.throws(verify(B), reverted([A, undoA]));
+    git('cherry-pick', A); // A de volta; informar o último ou o de B dá no mesmo
+    const pickB = git('rev-parse', 'HEAD~1');
+    assert.deepEqual(verify(B, pickB)().coverage, { kind: 'commits', commits: 2 });
+
+    restart(); // a reversão vem depois do commit informado
+    git('cherry-pick', A, B);
+    const integrated = git('rev-parse', 'HEAD');
+    const undoB = revert();
+    assert.throws(verify(B, integrated), reverted([B, undoB]));
+
+    restart(); // entrega de um commit só
+    git('cherry-pick', A);
+    const single = git('rev-parse', 'HEAD');
+    const undoSingle = revert();
+    assert.throws(verify(A, single), reverted([A, undoSingle]));
+
+    restart(); // squash: fiel, evoluído, revertido inteiro, refeito e revertido em parte
+    git('merge', '--squash', 'candidate');
+    git('commit', '-qm', 'squash');
+    const squash = git('rev-parse', 'HEAD');
+    write('feature.txt', 'verified feature\nevolução legítima\n');
+    git('commit', '-qam', 'evolui');
+    assert.deepEqual(verify(B, squash)().coverage, { kind: 'squash', commits: 2 });
+    git('reset', '-q', '--hard', squash);
+    const undoAll = revert();
+    assert.throws(verify(B, squash), reverted([A, undoAll], [B, undoAll]));
+    git('cherry-pick', A, B);
+    assert.equal(verify(B, squash)().coverage.kind, 'squash');
+    git('rm', '-qf', 'feature.txt');
+    git('commit', '-qm', 'tira só A');
+    assert.throws(verify(B, squash), reverted([A, git('rev-parse', 'HEAD')]));
+  } finally { f.repo.cleanup(); }
+});

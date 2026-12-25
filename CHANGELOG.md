@@ -5,6 +5,8 @@
 - **Correção:** `task block --code RELEASED` é recusado (`IMPEDED`) enquanto a
   tarefa tiver outro impedimento. Antes a devolução o apagava, e o claim
   seguinte liberava a execução sem decisão.
+- **Correção:** `finish --integrated --integrated-commit` recusa
+  (`INCOMPLETE_DELIVERY`) a entrega com commit revertido na main e não reaplicado.
 
 ## [0.7.0] — 2026-12-19
 

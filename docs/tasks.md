@@ -259,6 +259,14 @@ candidato que a main não contém (`integration.coverage`):
 Faltando algum, a recusa é `INCOMPLETE_DELIVERY` e lista os commits. Merge dentro
 da entrega só passa por squash ou por ancestralidade. Resolução que altere o
 patch não é suportada. Vale também para candidatos antigos: a conta sai do Git.
+
+Patch que entrou e foi revertido não conta. Para cada commit da entrega, vale o
+que veio por último na ref escolhida, até a ponta: o patch ou o inverso dele. A
+recusa é `INCOMPLETE_DELIVERY` e diz qual commit desfez qual. Reaplicado, volta a
+contar. Limites: só reversão exata é reconhecida, de um commit ou do conjunto;
+remoção parcial, reversão com ajustes ou dentro de um merge não aparece, nem a de
+mudança só de espaços. Commit que a main já contém por ancestralidade não é
+conferido, e o modo `ancestry` não faz esta checagem.
 O comando calcula independentemente `git patch-id --stable` dos diffs binários
 com hashes completos, sem external diff/textconv/renames, e exige igualdade.
 Isso é equivalência segundo patch-id (que normaliza whitespace), não uma

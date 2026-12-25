@@ -31,11 +31,13 @@ function patchHash(cwd, commit, strict) {
   return diffHash(cwd, parents[1], commit, strict);
 }
 
+// As mesmas opções em `diff` e `log`: só assim os patch-ids se comparam.
+const DIFF_CONFIG = ['-c', 'diff.algorithm=myers', '-c', 'diff.indentHeuristic=false'];
+const DIFF_OPTIONS = ['--no-ext-diff', '--no-textconv', '--binary', '--full-index', '--no-renames',
+  '--no-color', '--src-prefix=a/', '--dst-prefix=b/', '--unified=3'];
+
 function diffHash(cwd, from, to, strict) {
-  const diff = git(cwd, ['-c', 'diff.algorithm=myers', '-c', 'diff.indentHeuristic=false',
-    'diff', '--no-ext-diff', '--no-textconv', '--binary', '--full-index', '--no-renames',
-    '--no-color', '--src-prefix=a/', '--dst-prefix=b/', '--unified=3',
-    from, to, '--']);
+  const diff = git(cwd, [...DIFF_CONFIG, 'diff', ...DIFF_OPTIONS, from, to, '--']);
   if (!diff) {
     if (strict) throw new Error('Equivalência não aceita diff vazio.');
     return null;
@@ -68,6 +70,38 @@ function deliveryCoverage(cwd, candidate, target, mainTip) {
       `A main não contém ${missing.length} de ${pending.length} commits da entrega: ${missing.map((commit) => commit.slice(0, 12)).join(', ')}. Integre o que falta, ou um squash do conjunto.`);
   }
   return { kind: 'commits', commits: pending.length };
+}
+
+// Um patch no histórico não prova que o efeito ficou. Cada commit da entrega, ou
+// o conjunto dela, é procurado na main também ao contrário: vale o que veio por
+// último, então reaplicar depois de reverter conta como entregue.
+function refuseReverted(cwd, candidate, mainTip) {
+  const base = git(cwd, ['merge-base', mainTip, candidate]);
+  const log = git(cwd, [...DIFF_CONFIG, 'log', '-p', '--no-merges', '--topo-order', '--reverse',
+    '--no-show-signature', '--no-notes', '--format=%H', ...DIFF_OPTIONS, `${base}..${mainTip}`, '--']);
+  if (!log) return;
+  const last = new Map(git(cwd, ['patch-id', '--stable'], `${log}\n`)
+    .split('\n').filter(Boolean).map((line, position) => {
+      const [hash, commit] = line.split(' ');
+      return [hash, { position, commit }];
+    }));
+  const seen = (hash) => (hash && last.get(hash)) || { position: -1 };
+  const latest = (a, b) => (a.position > b.position ? a : b);
+
+  const applied = seen(diffHash(cwd, base, candidate, false));
+  const undone = seen(diffHash(cwd, candidate, base, false));
+  const pending = git(cwd, ['rev-list', '--reverse', '--min-parents=1', '--max-parents=1', candidate, `^${mainTip}`])
+    .split('\n').filter(Boolean);
+  const reverted = (pending.length ? pending : [candidate]).flatMap((commit) => {
+    const forward = latest(applied, seen(patchHash(cwd, commit, false)));
+    const backward = latest(undone, seen(diffHash(cwd, commit, `${commit}^`, false)));
+    return backward.position > forward.position ? [{ commit, by: backward.commit }] : [];
+  });
+  if (reverted.length) {
+    throw new TaskRefusal('INCOMPLETE_DELIVERY',
+      `A main reverteu ${reverted.length} commit(s) da entrega: ${reverted
+        .map(({ commit, by }) => `${commit.slice(0, 12)} desfeito por ${by.slice(0, 12)}`).join(', ')}. Reaplique o que falta e informe o commit novo.`);
+  }
 }
 
 export function validateIntegration(integration, candidateCommit) {
@@ -139,6 +173,7 @@ export function verifyIntegration({ cwd, task, project, mainBranch = 'main',
   if (equivalent && hash !== patchHash(cwd, target, true)) {
     throw new Error('Patches do candidato e commit integrado não são equivalentes.');
   }
+  if (equivalent) refuseReverted(cwd, task.candidateCommit, selected.tip);
   return validateIntegration({
     candidateCommit: task.candidateCommit, integratedCommit: target,
     mode: equivalent ? 'patch-equivalent' : 'ancestry',
