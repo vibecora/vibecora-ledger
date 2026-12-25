@@ -1,6 +1,17 @@
 # Changelog
 
-## [Não lançada]
+## [0.8.0] — 2026-12-25
+
+A ferramenta passa a se chamar `vibecora-ledger`, e a passagem entre agentes vira
+parte da tarefa.
+
+**Compatibilidade:** só acrescenta campos a eventos existentes, sem tipo novo. A 0.7
+lê e preserva o ledger gravado por esta versão; para voltar, basta fixar a tag
+anterior. O comando `vibecora-handoff` continua valendo. O id da fila, o arquivo de
+configuração e a chave de checkpoint não mudam de nome.
+
+- **Quebra:** `init` cria o ledger local e não cria mais o retrato. O modo anterior é
+  `init --snapshot`. O retrato em arquivo (`new`, `finalize`) sai numa versão futura.
 
 - `task block --code DEFERRED` marca o que o condutor adiou. A tarefa continua
   bloqueada na fila e sai de `task list --waiting conductor`, que informa quantas são.

@@ -1,53 +1,38 @@
 # Adoção num projeto
 
-Dois caminhos: **começar do zero** (a maioria) ou **migrar de scripts próprios**
-(quem já tinha um mecanismo caseiro). Comece pelo primeiro.
+Três caminhos: **começar do zero**, **vir da 0.7** ou **migrar de scripts próprios**.
 
-## Instalação
+## Instalação e primeiro uso
 
-Sem npm. Instala-se direto de uma tag do GitHub, fixada no lockfile:
-
-```
-npm i -D github:rafaspol/vibecora-agent-handoff#v0.3.0
-```
-
-Confira a tag mais recente em
-[releases](https://github.com/rafaspol/vibecora-agent-handoff/releases).
-Atualizações são deliberadas: mude a tag e rode os testes.
-
-## Começando do zero
-
-```
-npx vibecora-handoff init
-git add .agents && git commit -m "adota o handoff"
-```
-
-O `init` cria três arquivos e **não sobrescreve** nada que já exista:
+Estão no [README](../README.md#do-zero-à-primeira-passagem). O `init` cria, sem
+sobrescrever:
 
 | Arquivo | O quê | Versionar? |
 |---|---|---|
 | `.agents/handoff.config.json` | a configuração | **sim** |
-| `.agents/handoff.input.yaml` | a entrada que você edita a cada fechamento | opcional¹ |
 | `.agents/constraints.yaml` | as travas | **sim, e é obrigatório** |
+| o ledger | fila, decisões e notas de todos os projetos que o usam | é um repositório próprio; faça cópia de segurança |
 
-¹ O retrato é superconjunto da entrada, então versionar os dois duplica a
-narrativa a cada entrega. Muitos projetos põem a entrada no `.gitignore`.
+O ledger guarda decisões e contexto de trabalho. Se for a um serviço de
+hospedagem, use repositório privado.
 
-**Commitar o `constraints.yaml` não é opcional.** O detector
-`constraint_dropped` compara os ids do arquivo com os que já existiram *no
-histórico Git dele*. Enquanto ele não estiver commitado, não há com o que
-comparar — e o detector fica inerte sem avisar, que é pior que não existir.
+## Vindo da 0.7 (`vibecora-agent-handoff`)
 
-Depois disso, o ciclo de cada sessão:
+A 0.8 só acrescenta campos: a 0.7 lê e preserva o que ela grava, e voltar é
+trocar a tag. Um projeto por vez:
 
-```
-npx vibecora-handoff start      # abre: mede, dá o veredito, mostra o retrato
-# ... trabalho ...
-# ... edite .agents/handoff.input.yaml com a narrativa ...
-npx vibecora-handoff new        # gera o retrato
-npx vibecora-handoff finalize   # grava o evento
-npx vibecora-handoff check      # verifica
-```
+1. Troque a tag para `v0.8.0`. Scripts que chamam `vibecora-handoff` continuam
+   funcionando.
+2. Quando quiser deixar o retrato, ponha `"handoff": null` em `files`, apague
+   `.agents/handoff.yaml` e `.agents/handoff.input.yaml` e tire `new` e
+   `finalize` do fluxo de fechamento. O passado continua no Git, e
+   `performance.jsonl` pode ficar como arquivo histórico.
+3. Troque a instrução de fechamento: a passagem é `--note` em `task finish`,
+   `arm` ou `block`.
+4. O que estava em `remaining` vira tarefa ou impedimento na fila.
+
+O retrato em arquivo segue disponível na 0.8 (`init --snapshot`) e sai numa versão
+futura.
 
 ## Configuração
 
@@ -77,23 +62,9 @@ as regras de classificação ficarem coerentes.
 
 ```json
 "scripts": {
-  "handoff:start": "vibecora-handoff start",
-  "handoff:new": "vibecora-handoff new",
-  "handoff:brief": "vibecora-handoff brief",
-  "handoff:check": "vibecora-handoff check",
-  "handoff:finalize": "vibecora-handoff finalize",
-  "handoff:audit": "vibecora-handoff audit"
-}
-```
-
-Se o seu fechamento tem um passo que reescreve um arquivo **depois** do `new`
-(um sincronizador de roadmap, por exemplo), o `new` não sabe disso e o `check`
-seguinte reclama da classe não declarada. Declare com `--extra-class`, ou em
-`classify.recordAlsoTouches` na config:
-
-```json
-"scripts": {
-  "handoff:record": "vibecora-handoff new --extra-class product_docs && vibecora-handoff finalize && npm run roadmap-sync"
+  "ledger:start": "vibecora-ledger start",
+  "ledger:list": "vibecora-ledger task list",
+  "ledger:check": "vibecora-ledger check"
 }
 ```
 
@@ -119,7 +90,7 @@ resiste ao primeiro agente que discordar. `fonte` diz onde verificar.
 leitura seguinte, a afirmação de que algo está desarmado — mesmo que ela exista
 justamente para dizer o contrário.
 
-O que **não** entra: tarefa. Tarefa vive no `remaining` do retrato e morre
+O que **não** entra: tarefa. Tarefa vive na fila e termina
 quando é feita. Trava não morre; é aposentada:
 
 ```yaml
@@ -133,12 +104,12 @@ Apagar sem aposentar bloqueia a próxima abertura. É o ponto.
 
 ## O arquivo de contexto do projeto
 
-O handoff cobre a abertura e o fechamento da sessão. O que o agente precisa
+O ledger cobre a abertura e o fechamento da sessão. O que o agente precisa
 saber *durante* ela continua no arquivo de contexto do seu projeto —
 `AGENTS.md`, `CLAUDE.md`, o equivalente do seu agente. Este pacote não escreve
 nem edita esse arquivo: ele é seu.
 
-O que muda ao adotar o handoff é **quanto** esse arquivo precisa carregar. O
+O que muda ao adotar o ledger é **quanto** esse arquivo precisa carregar. O
 estado do projeto sai dele (passa a ser medido pelo `start`), e as decisões que
 não podem sumir saem também (vão para o `constraints.yaml`). Sobra a regra que
 não se deduz de lugar nenhum — que é bem menos do que costuma estar ali.
@@ -148,7 +119,7 @@ não se deduz de lugar nenhum — que é bem menos do que costuma estar ali.
 - [`docs/AGENTS.example.md`](AGENTS.example.md) — um modelo para copiar e
   adaptar.
 
-Nada disso é obrigatório para usar a CLI. Os sete comandos funcionam igual com
+Nada disso é obrigatório para usar a CLI. Os comandos funcionam igual com
 um arquivo de contexto de mil linhas.
 
 ## Fica no seu projeto (não vem no núcleo)
@@ -157,19 +128,11 @@ um arquivo de contexto de mil linhas.
 - deploy, smoke, rollback, gates de CI;
 - classes de arquivo específicas do repositório (vão na config, não no núcleo).
 
-Um handoff não autoriza deploy, publicação nem qualquer ação externa.
+O ledger não autoriza deploy, publicação nem qualquer ação externa.
 
 ## Migrando de scripts próprios
 
-Se você já tinha um mecanismo caseiro, **não apague nada antes de comparar**.
-Para o mesmo estado de repositório:
-
-- `vibecora-handoff check` × a checagem local — mesmos erros, mesma aprovação;
-- `vibecora-handoff brief --json` × o resumo local — mesmos campos;
-- `vibecora-handoff start --json` × a abertura local — mesmo veredito e mesmos
-  detectores disparados.
-
-Depois produza um handoff real com a CLI e retome-o numa sessão nova. **Só
-então** remova os scripts duplicados. Se a comparação divergir, o certo é
-corrigir na CLI e sair uma versão nova — não remendar no seu projeto, porque aí
-a duplicação volta por outro caminho.
+Não apague nada antes de comparar. Rode a abertura e a fila nos dois mecanismos,
+para o mesmo estado do repositório, e passe uma tarefa real de um agente a outro
+pelo ledger. **Só então** remova os scripts duplicados. Se algo divergir, corrija
+na CLI e saia uma versão nova, em vez de remendar no seu projeto.

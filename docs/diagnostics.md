@@ -42,7 +42,7 @@ inerte. `git add .agents/constraints.yaml && git commit`.
 
 ## `check` diz "performance.jsonl não contém run_completed"
 
-Rode `vibecora-handoff finalize`. O `check` exige o evento de fechamento; um
+Rode `vibecora-ledger finalize`. O `check` exige o evento de fechamento; um
 retrato recém-gerado por `new` ainda não o tem.
 
 ## `check` diz `change_class não inclui "X"`

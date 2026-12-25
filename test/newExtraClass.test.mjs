@@ -10,7 +10,7 @@ function setup(configExtra) {
   repo.write('src/a.mjs', 'export const x = 1;\n');
   repo.git('add', '-A');
   repo.git('commit', '-qm', 'add src');
-  runCli(repo.dir, ['init']);
+  runCli(repo.dir, ['init', '--snapshot']);
   if (configExtra) {
     const cfg = JSON.parse(repo.read('.agents/handoff.config.json'));
     Object.assign(cfg.classify, configExtra);

@@ -1,6 +1,6 @@
 # Exemplo de `AGENTS.md`
 
-Modelo para o arquivo de contexto do seu projeto, no formato que este handoff
+Modelo para o arquivo de contexto do seu projeto, no formato que o ledger
 pressupõe. **Copie, corte o que não se aplica e substitua os exemplos** — um
 `AGENTS.md` que descreve outro projeto é pior que nenhum.
 
@@ -26,11 +26,11 @@ convenções visíveis no próprio código são leitura condicional.
 
 | Se a tarefa envolve | Leia também |
 |---|---|
-| começar ou retomar uma sessão | `npx vibecora-handoff start` — **se sair `blocked`, não comece**. As travas estão em `.agents/constraints.yaml`, não no retrato |
+| começar ou retomar uma sessão | `npx vibecora-ledger start` — **se sair `blocked`, não comece** |
 | escopo ou comportamento de produto | <o índice do seu roadmap, depois só a seção pertinente> |
 | interface, tokens, tema | <seu documento de design> |
 | publicar | <seu documento de release> |
-| criar, revisar ou fechar um handoff | `node_modules/vibecora-agent-handoff/docs/schema.md` |
+| fila, nota de passagem, entrega | `node_modules/vibecora-ledger/docs/tasks.md` |
 | setup, variáveis de ambiente | `README.md` |
 
 Em conflito, vale o arquivo canônico da área. Anexos, histórico Git e memórias
@@ -52,26 +52,22 @@ o que é por usuário, o que exige credencial e de quem.>
 <Comportamentos que precisam continuar existindo e cuja ausência não aparece
 em teste nenhum. É a seção que evita que alguém "limpe" uma peça viva.>
 
-## Handoff entre agentes
+## Fila e passagem entre agentes
 
-O `.agents/handoff.yaml` é um **retrato imutável** do encerramento de uma
-sessão. Ele **não** representa o estado atual — é intenção, não estado.
-
-**Ao começar:** `npx vibecora-handoff start`. Ele mede, imprime o veredito e só
-então mostra o retrato, nessa ordem, porque o retrato é a fonte mais fraca. Se
-o veredito for `blocked`, resolva a razão apontada antes de trabalhar. A
+**Ao começar:** `npx vibecora-ledger start`. Se o veredito for `blocked`, resolva a
+razão antes de trabalhar. Para continuar uma tarefa, `brief --task-id <id>`. A
 precedência é
 
-    medição ao vivo > .agents/constraints.yaml > retrato > telemetria
+    medição ao vivo > .agents/constraints.yaml > nota da tarefa
 
-**Ao fechar:** commit da entrega → escreva a narrativa em
-`.agents/handoff.input.yaml` → `npx vibecora-handoff new` →
-`npx vibecora-handoff finalize` → confira que `npx vibecora-handoff check` diz
-"consistente" → commit dos artefatos de estado, separado. Nunca edite o
-`.agents/handoff.yaml` à mão.
+**Pedido que muda o repositório vira tarefa** antes do código: `task propose`,
+aprovação da pessoa responsável, `task claim`.
 
-**As travas não vivem no retrato.** `.agents/constraints.yaml` guarda o que não
-pode sumir na troca de retrato: decisão medida que um agente futuro tentaria
+**Ao fechar:** commit da entrega → `task finish --note` com o que foi feito, os
+testes e as decisões. Se parar no meio, `task arm --note` ou `task block --note`,
+sempre com o próximo passo.
+
+**Travas ficam em `.agents/constraints.yaml`:** decisão medida que um agente futuro tentaria
 "consertar", peça que parece morta e não está, dívida com dono e sem prazo.
 Acrescentar é livre; **remover exige mover o id para `retired` com o motivo**.
 
@@ -93,7 +89,7 @@ lugar certo e seguir com o que foi pedido, em vez de executar por conta.>
 
     <npm test>
     <npm run lint>
-    npx vibecora-handoff check
+    npx vibecora-ledger check
 
 <E o que você espera de um teste. Ex.: "asserção mira o resultado, não o
 mecanismo"; "regra nova precisa do caso negativo simétrico".>
@@ -114,5 +110,5 @@ O que mais infla um `AGENTS.md`, e o que cortar primeiro:
 | Histórico de incidentes | Registro do passado lido como regra do presente é a origem de vários erros. Vai para o `friction.log`, que ninguém lê como especificação. |
 
 O que **não** cortar: autorização, segurança, isolamento, requisitos
-permanentes e o resumo do fluxo de handoff. São regras que, se saírem do
+permanentes e o resumo do fluxo da fila. São regras que, se saírem do
 arquivo lido sempre, deixam de existir na prática.

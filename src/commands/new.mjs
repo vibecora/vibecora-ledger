@@ -8,7 +8,7 @@ import { validateHandoff } from '../schema.mjs';
 import { dumpYaml, parseYaml } from '../yaml.mjs';
 
 const HEADER =
-  '# GERADO por `vibecora-handoff new`. NÃO edite à mão — edite o arquivo de\n' +
+  '# GERADO por `vibecora-ledger new`. NÃO edite à mão — edite o arquivo de\n' +
   '# entrada e rode o comando de novo.\n';
 
 export function run(args, { cwd, config }) {

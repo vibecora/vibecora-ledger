@@ -1,24 +1,26 @@
 {
-  "name": "vibecora-agent-handoff",
-  "version": "0.7.1",
-  "description": "Handoff verificável, fila compartilhada de tarefas e continuidade preventiva entre agentes de código.",
+  "name": "vibecora-ledger",
+  "version": "0.8.0",
+  "description": "Fila de tarefas e passagem entre agentes de código, num ledger Git que é seu.",
   "keywords": [
+    "ledger",
+    "task-queue",
     "handoff",
     "agents",
     "ai-agents",
     "coding-agents",
     "git",
     "cli",
-    "yaml",
     "provenance",
     "multi-agent"
   ],
-  "homepage": "https://github.com/rafaspol/vibecora-agent-handoff#readme",
+  "homepage": "https://github.com/vibecora/vibecora-ledger#readme",
   "bugs": {
-    "url": "https://github.com/rafaspol/vibecora-agent-handoff/issues"
+    "url": "https://github.com/vibecora/vibecora-ledger/issues"
   },
   "type": "module",
   "bin": {
+    "vibecora-ledger": "./bin/vibecora-ledger.mjs",
     "vibecora-handoff": "./bin/vibecora-handoff.mjs"
   },
   "exports": {
@@ -54,6 +56,6 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/rafaspol/vibecora-agent-handoff.git"
+    "url": "git+https://github.com/vibecora/vibecora-ledger.git"
   }
 }

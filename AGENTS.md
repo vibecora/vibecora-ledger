@@ -1,12 +1,14 @@
-# AGENTS.md — vibecora-agent-handoff
+# AGENTS.md — vibecora-ledger
 
-CLI do handoff e da fila de tarefas. Trabalho local-first: `origin` é o bare
+CLI da fila e da passagem entre agentes. O nome antigo, `vibecora-agent-handoff`,
+continua nos ids que não mudam: a fila no ledger, a chave de checkpoint e a pasta.
+ Trabalho local-first: `origin` é o bare
 local e a fila é o projeto `vibecora-agent-handoff` no ledger. Vale o núcleo
 comum da Vibecora. Aqui só o que o código não diz.
 
 | Para | Use |
 |---|---|
-| fila | `node bin/vibecora-handoff.mjs task list` |
+| fila | `node bin/vibecora-ledger.mjs task list` |
 | plano vigente e o que ficou de fora | `ledger:projects/vibecora-agent-handoff/planning/v08-redesenho.md` (e `v07.md`) |
 | contrato dos comandos | `docs/tasks.md` |
 | gate antes de integrar | `npm test` |

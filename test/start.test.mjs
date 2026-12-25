@@ -36,7 +36,7 @@ test('o primeiro start depois do init NÃO bloqueia', () => {
   // bloqueio aqui reprovaria justamente quem está começando a usá-la — e é o
   // primeiro comando que essa pessoa roda.
   const repo = tmpRepo();
-  runCli(repo.dir, ['init']);
+  runCli(repo.dir, ['init', '--snapshot']);
   const r = start(repo.dir, ['--json']);
   assert.equal(r.code, 0, r.err);
   const j = JSON.parse(r.out);
@@ -53,7 +53,7 @@ test('retrato à frente do publicado não bloqueia (o falso positivo real)', () 
   repo.write('src/a.mjs', 'export const x = 1;\n');
   repo.git('add', '-A');
   repo.git('commit', '-qm', 'trabalho local, sem push');
-  runCli(repo.dir, ['init']);
+  runCli(repo.dir, ['init', '--snapshot']);
   withSnapshot(repo);
 
   const r = start(repo.dir, ['--json']);
@@ -69,7 +69,7 @@ test('retrato numa linha divergente bloqueia', () => {
   // commitou por cima de uma base anterior sem buscar. Nenhum dos dois contém
   // o outro — é o único caso que a regra chama de `stale`.
   const repo = tmpRepoWithRemote();
-  runCli(repo.dir, ['init']);
+  runCli(repo.dir, ['init', '--snapshot']);
   repo.pushFrom('main', 'de-fora.txt');
   repo.write('src/b.mjs', 'export const y = 2;\n');
   repo.git('add', '-A');
@@ -89,7 +89,7 @@ test('branch remota que este clone nunca viu bloqueia', () => {
   // O acidente que motivou a camada, com Git de verdade e sem `gh`: existe
   // trabalho no remoto que o retrato, por ser imutável, não tem como conhecer.
   const repo = tmpRepoWithRemote();
-  runCli(repo.dir, ['init']);
+  runCli(repo.dir, ['init', '--snapshot']);
   withSnapshot(repo);
   repo.pushFrom('fix/estabilizacao', 'trabalho.txt');
 
@@ -105,7 +105,7 @@ test('constraint apagada em silêncio bloqueia; aposentada libera', () => {
   // Contra o histórico Git de verdade, que é a única fonte capaz de dizer que
   // um id EXISTIU. É o teste que prova que o detector não é decorativo.
   const repo = tmpRepoWithRemote();
-  runCli(repo.dir, ['init']);
+  runCli(repo.dir, ['init', '--snapshot']);
   repo.write('.agents/constraints.yaml', CONSTRAINTS(['trava-a', 'trava-b']));
   repo.git('add', '-A');
   repo.git('commit', '-qm', 'duas travas');
@@ -136,7 +136,7 @@ test('constraint apagada em silêncio bloqueia; aposentada libera', () => {
 test('--json imprime JSON puro e não chama o brief', () => {
   // A saída precisa continuar parseável; o brief no meio dela a quebraria.
   const repo = tmpRepoWithRemote();
-  runCli(repo.dir, ['init']);
+  runCli(repo.dir, ['init', '--snapshot']);
   withSnapshot(repo);
   const r = start(repo.dir, ['--json']);
   assert.doesNotThrow(() => JSON.parse(r.out));
@@ -148,7 +148,7 @@ test('o veredito vem ANTES do brief', () => {
   // A ordem é a regra, não estética: foi lendo o retrato como estado atual que
   // três sessões erraram. O retrato é a fonte mais fraca e vai por último.
   const repo = tmpRepoWithRemote();
-  runCli(repo.dir, ['init']);
+  runCli(repo.dir, ['init', '--snapshot']);
   withSnapshot(repo);
   const r = start(repo.dir);
   assert.equal(r.code, 0, r.err);
@@ -165,7 +165,7 @@ test('o veredito vem ANTES do brief', () => {
 test('sem origin, a relação não é medida e isso NÃO bloqueia', () => {
   // Não conseguir medir é diferente de medir e achar errado.
   const repo = tmpRepo();
-  runCli(repo.dir, ['init']);
+  runCli(repo.dir, ['init', '--snapshot']);
   withSnapshot(repo);
   const r = start(repo.dir, ['--json']);
   assert.equal(r.code, 0, r.err);
@@ -180,7 +180,7 @@ test('sem releaseBaseUrl configurada, o start não toca a rede', () => {
   // O default é `null`. Sem este teste, um default futuro reintroduziria uma
   // chamada de rede na suíte inteira sem ninguém notar.
   const repo = tmpRepo();
-  runCli(repo.dir, ['init']);
+  runCli(repo.dir, ['init', '--snapshot']);
   const cfg = JSON.parse(repo.read('.agents/handoff.config.json'));
   assert.equal(cfg.audit.releaseBaseUrl, null);
   withSnapshot(repo);
@@ -195,7 +195,7 @@ test('formato inválido do constraints.yaml avisa, nunca bloqueia', () => {
   // Validar formato não é medir estado. Um bloqueio por YAML feio é o alarme
   // que ensina a contornar o mecanismo.
   const repo = tmpRepoWithRemote();
-  runCli(repo.dir, ['init']);
+  runCli(repo.dir, ['init', '--snapshot']);
   repo.write(
     '.agents/constraints.yaml',
     'version: 1\nconstraints:\n  - id: TRAVA_MAIUSCULA\n    resumo: "x"\nretired: []\n',

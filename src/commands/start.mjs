@@ -12,7 +12,7 @@ import { formatBriefing, formatQueueSummary, queueSummary, taskBriefing } from '
 import { currentBoard, withLedger } from '../tasks/ledger.mjs';
 import { run as briefRun } from './brief.mjs';
 
-// `vibecora-handoff start` — o PRIMEIRO comando de uma sessão.
+// `vibecora-ledger start` — o PRIMEIRO comando de uma sessão.
 //
 // Faz as leituras, aplica a regra de `src/opening.mjs`, imprime o estado MEDIDO
 // e chama o `brief` ao final. É um comando só de propósito: a alternativa é

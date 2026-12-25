@@ -786,7 +786,7 @@ export async function run(args, ctx) {
   const action = args._[0];
   if (!ACTIONS.has(action)) {
     console.error(
-      'Use vibecora-handoff task list|revise|propose|approve|reject|next|claim|arm|resume|finish|recover|block|unblock.',
+      'Use vibecora-ledger task list|revise|propose|approve|reject|next|claim|arm|resume|finish|recover|block|unblock.',
     );
     return 2;
   }

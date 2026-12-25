@@ -1,5 +1,8 @@
 # Contrato do handoff v3
 
+> Só para projetos que ainda usam o retrato em arquivo (`init --snapshot`). Desde
+> a 0.8, a passagem mora no ledger: veja [`tasks.md`](tasks.md#nota-de-passagem).
+
 O retrato é um YAML imutável, identificado por `recorded_at`. Registra o estado
 do trabalho no instante do fechamento. Não registra versão de plataforma nem
 resultado futuro de deploy — isso vem do `audit`.

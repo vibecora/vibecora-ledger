@@ -9,28 +9,28 @@ responsável nem estado.
 
 ```bash
 # leitura canônica, também disponível em --json
-npx vibecora-handoff task list
+npx vibecora-ledger task list
 
 # descoberta: cria rascunho e proposta, sem mudar a fila
-npx vibecora-handoff task propose add \
+npx vibecora-ledger task propose add \
   --task-id corrigir-login --title "Corrigir login" \
   --objective "Restaurar o login" --done-when "Fluxo verificado" \
   --suggested-rank 2 --reason "Falha reproduzida" \
   --agent-type codex --agent-id <instância>
 
 # somente após aprovação explícita do condutor; quem registra se identifica
-npx vibecora-handoff task approve <proposal-id> \
+npx vibecora-ledger task approve <proposal-id> \
   --approval-ref "codex-thread:<referência-estável>" \
   --approval-summary "O que o condutor decidiu, em uma frase" \
   --agent-type codex --agent-id <instância>
 
 # ou a recusa, com o motivo e onde o condutor a decidiu
-npx vibecora-handoff task reject <proposal-id> \
+npx vibecora-ledger task reject <proposal-id> \
   --reason "Duplica outra tarefa" \
   --rejection-ref "codex-thread:<referência-estável>"
 
 # reivindica a primeira tarefa executável
-npx vibecora-handoff task next --agent-type codex --agent-id <instância> \
+npx vibecora-ledger task next --agent-type codex --agent-id <instância> \
   --quota-remaining 18 --context-remaining unknown
 ```
 
@@ -43,7 +43,7 @@ Dependências são repetidas com `--depends-on`.
 `task next` segue a ordem e recusa `--task-id`. Para escolher:
 
 ```bash
-npx vibecora-handoff task claim --task-id <id> --reason "<por que antes da primeira>"
+npx vibecora-ledger task claim --task-id <id> --reason "<por que antes da primeira>"
 ```
 
 `--reason` só é exigido quando a tarefa não é a próxima executável; fica no
@@ -87,7 +87,7 @@ ID, posição, estado, dependências, aprovação original, titular ou época de
 autoria e motivo. A listagem e BOARD exibem objetivo/aceite de tarefas revisadas.
 
 ```bash
-npx vibecora-handoff task revise --task-id corrigir-login --kind editorial \
+npx vibecora-ledger task revise --task-id corrigir-login --kind editorial \
   --objective "Restaurar login preservando o retorno à página solicitada" \
   --reason "Esclarecer comportamento já autorizado" \
   --agent-type codex --agent-id <instância>
@@ -222,9 +222,9 @@ corrigir uma nota, grave outra: valem todas, em ordem, e a última é a atual.
 ### Retomar
 
 ```bash
-npx vibecora-handoff start                    # mede o clone e mostra a fila
-npx vibecora-handoff brief --task-id <id>     # onde a tarefa parou (--json)
-npx vibecora-handoff start --task-id <id>     # os dois, numa leitura só do ledger
+npx vibecora-ledger start                    # mede o clone e mostra a fila
+npx vibecora-ledger brief --task-id <id>     # onde a tarefa parou (--json)
+npx vibecora-ledger start --task-id <id>     # os dois, numa leitura só do ledger
 ```
 
 `brief --task-id` não escreve nem assume. `situation` diz o que dá para fazer:
@@ -280,7 +280,8 @@ concorrentes usam push fast-forward: há um vencedor.
 
 Os checkpoints usam AES-256-GCM e uma chave de 32 bytes em
 `VIBE_CORA_TASK_KEY` ou, por padrão,
-`~/.config/vibecora-agent-handoff/task-key`. A chave nunca pertence ao ledger.
+`~/.config/vibecora-agent-handoff/task-key`. A chave nunca pertence ao ledger; para criá-la,
+`openssl rand -base64 32`. Sem chave, `arm` e `resume` não funcionam, e o resto sim.
 Arquivos de credencial são recusados e o artefato cifrado não pode exceder
 25 MiB.
 
@@ -288,11 +289,11 @@ Arquivos de credencial são recusados e o artefato cifrado não pode exceder
 
 ```bash
 # árvore limpa; persiste HEAD no origin (ou --candidate-repository <repo>)
-npx vibecora-handoff task finish --task-id <id> \
+npx vibecora-ledger task finish --task-id <id> \
   --agent-type <tipo> --agent-id <id> --claim-epoch <n>
 
 # depois de o commit candidato estar em main/origin/main
-npx vibecora-handoff task finish --task-id <id> --integrated
+npx vibecora-ledger task finish --task-id <id> --integrated
 ```
 
 `ready` significa concluída e verificada, aguardando integração. `done` exige
@@ -312,7 +313,7 @@ explicitamente o clone antes; o comando não faz fetch/push nem modifica main.
 Para cherry-pick ou rebase que preservou o patch:
 
 ```bash
-npx vibecora-handoff task finish --task-id <id> --integrated \
+npx vibecora-ledger task finish --task-id <id> --integrated \
   --integrated-commit <SHA-completo-do-commit-integrado> \
   --integration-evidence 'review:referencia-da-revisao' \
   --integration-main-ref refs/remotes/origin/main
@@ -372,7 +373,7 @@ Após perder o clone original, recupere e verifique o candidato sem alterar
 árvore, branch, claim ou ledger:
 
 ```bash
-npx vibecora-handoff task recover --task-id <id> \
+npx vibecora-ledger task recover --task-id <id> \
   --candidate-repository <repo-salvo> --json
 ```
 

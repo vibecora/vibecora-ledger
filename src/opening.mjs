@@ -135,7 +135,7 @@ const RULES = {
 // aqui, e não no comando, para o texto viver junto da regra que a dispensa.
 function firstRunNote({ snapshotUsed, snapshotPresent }) {
   return snapshotUsed !== false && snapshotPresent === false
-    ? 'ainda não há retrato neste projeto — rode `vibecora-handoff new` para gravar o primeiro.'
+    ? 'ainda não há retrato neste projeto — rode `vibecora-ledger new` para gravar o primeiro.'
     : null;
 }
 

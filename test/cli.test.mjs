@@ -10,16 +10,16 @@ function setup() {
   repo.write('src/a.mjs', 'export const x = 1;\n');
   repo.git('add', '-A');
   repo.git('commit', '-qm', 'add src');
-  runCli(repo.dir, ['init']);
+  runCli(repo.dir, ['init', '--snapshot']);
   repo.write('.agents/handoff.input.yaml', GOOD_INPUT);
   return repo;
 }
 
 test('init não sobrescreve arquivos existentes', () => {
   const repo = tmpRepo();
-  runCli(repo.dir, ['init']);
+  runCli(repo.dir, ['init', '--snapshot']);
   repo.write('.agents/handoff.config.json', '{"marker":true}');
-  const r = runCli(repo.dir, ['init']);
+  const r = runCli(repo.dir, ['init', '--snapshot']);
   assert.match(r.out, /mantido \(já existe\)/);
   assert.match(repo.read('.agents/handoff.config.json'), /marker/);
   repo.cleanup();

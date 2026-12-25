@@ -1,10 +1,13 @@
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { DEFAULT_CONFIG } from '../config.mjs';
+import { DEFAULT_CONFIG, usesSnapshot } from '../config.mjs';
+import { defaultLedgerPath, ensureLocalLedger, hasQueue } from '../tasks/setup.mjs';
+import { isLocalGitRemoteUrl } from './start.mjs';
 
 const INPUT_TEMPLATE = `# Entrada do handoff v3. O agente edita SÓ este arquivo com a narrativa do
-# fechamento; \`vibecora-handoff new\` deriva o resto do Git (recorded_at,
+# fechamento; \`vibecora-ledger new\` deriva o resto do Git (recorded_at,
 # branch, code.commit, code.state, change_class) e sobrescreve o retrato inteiro.
 # NUNCA edite o handoff.yaml à mão.
 
@@ -52,14 +55,11 @@ context:
 # change_class: [process]
 `;
 
-const CONSTRAINTS_TEMPLATE = `# Travas: decisões que NÃO pertencem a nenhum retrato.
+const CONSTRAINTS_TEMPLATE = `# Travas: decisões que valem além de uma tarefa.
 #
-# O retrato é substituído inteiro a cada entrega. Uma decisão cara que more
-# dentro dele depende de alguém copiá-la para o próximo — e é assim que ela
-# desaparece num merge, junto com as tarefas de verdade.
-#
-# Aqui elas ficam fora do ciclo. Acrescentar é livre; REMOVER exige mover o id
-# para \`retired\` com o motivo. O \`vibecora-handoff start\` compara os ids daqui
+# A tarefa encerra e a nota dela sai de vista. Uma decisão cara que more só ali
+# some junto. Aqui ela fica fora do ciclo. Acrescentar é livre; REMOVER exige mover o id
+# para \`retired\` com o motivo. O \`vibecora-ledger start\` compara os ids daqui
 # com os que já existiram no histórico Git DESTE arquivo e bloqueia a abertura
 # quando um sumiu sem aposentadoria.
 #
@@ -68,8 +68,7 @@ const CONSTRAINTS_TEMPLATE = `# Travas: decisões que NÃO pertencem a nenhum re
 #
 # O que entra: decisão medida que um agente futuro tentaria "consertar", peça
 # que parece morta e não está, dívida com dono e sem prazo.
-# O que NÃO entra: tarefa. Tarefa vive no \`remaining\` do retrato e morre quando
-# é feita.
+# O que NÃO entra: tarefa. Tarefa vive na fila e termina quando é feita.
 
 version: 1
 
@@ -91,47 +90,71 @@ retired: []
 #     em: 2026-01-01
 `;
 
-export function run(_args, { config, configInfo }) {
+function gitUserName(cwd) {
+  try {
+    return execFileSync('git', ['config', 'user.name'], { cwd, encoding: 'utf8' }).trim() || null;
+  } catch {
+    return null;
+  }
+}
+
+// Só o que difere do padrão: a config completa envelhece no repositório alheio.
+function ledgerConfig(args, cwd) {
+  const project = args.project ?? path.basename(cwd).toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/^[^a-z0-9]+/, '');
+  if (!/^[a-z0-9][a-z0-9._-]*$/i.test(project)) {
+    throw new Error(`Nome de projeto inválido: ${project || 'vazio'}. Informe --project.`);
+  }
+  const given = args.ledger ?? defaultLedgerPath();
+  if (!given) throw new Error('--ledger veio sem valor.');
+  const local = isLocalGitRemoteUrl(given) && !given.startsWith('file://');
+  const ledger = local ? path.resolve(cwd, given) : given;
+  const notes = [];
+  if (local) {
+    notes.push(`${ensureLocalLedger(ledger) ? 'criado' : 'mantido (já existe)'}: ${ledger}`);
+    if (hasQueue(ledger, project)) notes.push(`atenção: o projeto "${project}" já tem fila nesse ledger; se não for este, use outro --project.`);
+  }
+  return {
+    notes,
+    config: {
+      version: 3,
+      files: { handoff: null },
+      tasks: { enabled: true, revisionsEnabled: true, project, ledger, branch: 'main', conductor: args.conductor ?? gitUserName(cwd) },
+    },
+  };
+}
+
+export function run(args, { cwd = process.cwd(), config, configInfo }) {
   const created = [];
   const skipped = [];
+  const notes = [];
+  const write = (file, content) => {
+    if (fs.existsSync(file)) return skipped.push(file);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, content);
+    return created.push(file);
+  };
 
-  if (configInfo.exists) {
-    skipped.push(configInfo.path);
-  } else {
-    fs.mkdirSync(path.dirname(configInfo.path), { recursive: true });
-    fs.writeFileSync(
-      configInfo.path,
-      `${JSON.stringify(DEFAULT_CONFIG, null, 2)}\n`,
-    );
-    created.push(configInfo.path);
-  }
+  let effective = config;
+  if (!configInfo.exists && !args.snapshot) {
+    try {
+      const setup = ledgerConfig(args, cwd);
+      effective = { ...config, files: { ...config.files, ...setup.config.files } };
+      notes.push(...setup.notes);
+      write(configInfo.path, `${JSON.stringify(setup.config, null, 2)}\n`);
+    } catch (error) {
+      console.error(`init: ${error.message}`);
+      return 2;
+    }
+  } else write(configInfo.path, `${JSON.stringify(DEFAULT_CONFIG, null, 2)}\n`);
 
-  const inputPath = path.resolve(process.cwd(), config.files.input);
-  if (fs.existsSync(inputPath)) {
-    skipped.push(inputPath);
-  } else {
-    fs.mkdirSync(path.dirname(inputPath), { recursive: true });
-    fs.writeFileSync(inputPath, INPUT_TEMPLATE);
-    created.push(inputPath);
-  }
+  if (usesSnapshot(effective)) write(path.resolve(cwd, effective.files.input), INPUT_TEMPLATE);
 
   // Sem este arquivo no histórico, o detector `constraint_dropped` não tem com
   // o que comparar e fica inerte para sempre — um detector morto em silêncio é
   // pior que um ausente. Criá-lo vazio é o que torna o mecanismo descobrível.
-  if (config.files.constraints) {
-    const constraintsPath = path.resolve(
-      process.cwd(),
-      config.files.constraints,
-    );
-    if (fs.existsSync(constraintsPath)) {
-      skipped.push(constraintsPath);
-    } else {
-      fs.mkdirSync(path.dirname(constraintsPath), { recursive: true });
-      fs.writeFileSync(constraintsPath, CONSTRAINTS_TEMPLATE);
-      created.push(constraintsPath);
-    }
-  }
+  if (effective.files.constraints) write(path.resolve(cwd, effective.files.constraints), CONSTRAINTS_TEMPLATE);
 
+  for (const note of notes) console.log(note);
   for (const f of created) console.log(`criado: ${f}`);
   for (const f of skipped) console.log(`mantido (já existe): ${f}`);
   return 0;

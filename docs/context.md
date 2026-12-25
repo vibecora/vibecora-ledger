@@ -50,7 +50,7 @@ Fica, porque não se deduz de lugar nenhum:
 - isolamento e segurança — o que nunca entra em arquivo versionado, o que é por
   usuário;
 - requisitos permanentes — comportamento cuja ausência nenhum teste acusa;
-- o resumo do fluxo de handoff — como abrir e fechar uma sessão;
+- o resumo do fluxo da fila — como abrir e fechar uma sessão;
 - o roteamento documental — a tabela.
 
 Sai, porque está em outro lugar ou não ajuda:
@@ -61,7 +61,7 @@ Sai, porque está em outro lugar ou não ajuda:
 - estado do projeto — estado é **medido**, e é para isso que existe o `start`;
 - histórico de incidentes — vai para o `friction.log`.
 
-## Como isto conversa com o handoff
+## Como isto conversa com o ledger
 
 As três peças cobrem coisas diferentes, e é a separação que mantém o arquivo de
 contexto pequeno:
@@ -70,7 +70,7 @@ contexto pequeno:
 |---|---|---|
 | `AGENTS.md` | a regra que não se deduz | sempre |
 | `constraints.yaml` | a decisão que não pode sumir | pelo `start`, e quando a trava for tocada |
-| retrato (`handoff.yaml`) | a intenção de quem fechou a sessão | pelo `start`, depois do veredito |
+| nota da tarefa, no ledger | onde o trabalho parou, por quem o fez | por `brief --task-id`, quando a tarefa é retomada |
 
 Antes de haver um comando de abertura, o arquivo de contexto acumulava as três —
 e a terceira, o estado, envelhecia sem avisar. O `start` mede o que é medível,
