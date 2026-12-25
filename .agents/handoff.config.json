@@ -1,6 +1,7 @@
 {
   "version": 3,
   "git": { "mainRef": "main" },
+  "files": { "handoff": null },
   "tasks": {
     "enabled": true,
     "revisionsEnabled": true,
