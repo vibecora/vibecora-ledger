@@ -200,3 +200,53 @@ test('cleanup failure warns without replacing a successful operation result', as
     console.error = log;
   }
 });
+// Um `git` à frente do PATH que falha nos primeiros clones, deixando sobras.
+function failingClones(t, root, failures) {
+  const bin = path.join(root, 'bin');
+  const log = path.join(root, 'clones.log');
+  const real = execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim();
+  fs.mkdirSync(bin);
+  fs.writeFileSync(log, '');
+  fs.writeFileSync(path.join(bin, 'git'), `#!/bin/sh
+if [ "$1" = clone ]; then
+  echo clone >> '${log}'
+  if [ "$(wc -l < '${log}')" -le ${failures} ]; then
+    for destination; do :; done
+    mkdir -p "$destination/.git" && echo parcial > "$destination/.git/tmp_pack"
+    echo "fatal: failed to copy file to 'pack': No such file or directory" >&2
+    exit 128
+  fi
+fi
+exec '${real}' "$@"
+`, { mode: 0o755 });
+  const previous = process.env.PATH;
+  process.env.PATH = `${bin}${path.delimiter}${previous}`;
+  t.after(() => { process.env.PATH = previous; });
+  return () => fs.readFileSync(log, 'utf8').split('\n').filter(Boolean).length;
+}
+
+test('ledger local compactado durante a cópia é lido na segunda tentativa', async t => {
+  const config = fixture(t);
+  const clones = failingClones(t, config.root, 1);
+  const read = await withLedger(config, async repo =>
+    fs.readFileSync(path.join(repo, 'projects/p/checkpoints/snapshot.enc'), 'utf8'));
+  assert.equal(read, 'initial');
+  assert.equal(clones(), 2);
+});
+
+test('falha que persiste sai como erro depois de uma repetição, sem sobras', t => {
+  const config = fixture(t);
+  const clones = failingClones(t, config.root, 99);
+  assert.throws(() => syncLedger(config), /failed to copy file/);
+  assert.equal(clones(), 2);
+  assert.equal(fs.readdirSync(config.root).some(name => name.startsWith('cache.operation-')), false);
+});
+
+test('ledger remoto ou inexistente não é repetido', t => {
+  const config = fixture(t);
+  const clones = failingClones(t, config.root, 99);
+  assert.throws(() => syncLedger({ ...config, ledger: `file://${config.ledger}` }), /failed to copy file/);
+  assert.equal(clones(), 1);
+  assert.throws(() => syncLedger({ ...config, ledger: path.join(config.root, 'nada.git') }));
+  assert.equal(clones(), 2);
+});

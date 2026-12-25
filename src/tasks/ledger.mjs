@@ -87,6 +87,23 @@ export function ledgerCacheDir(tasksConfig) {
   return path.join(root, cacheKey(tasksConfig.ledger));
 }
 
+// Clone de pasta local copia os arquivos um a um: se o gc automático trocar os
+// pacotes no meio, o Git desiste. Repetir uma vez basta. Remoto usa o protocolo,
+// que não tem essa corrida. A mensagem não serve de critério: varia e é traduzida.
+function cloneLedger(ledger, branch, repo) {
+  const clone = () =>
+    git(['clone', '--branch', branch, '--single-branch', ledger, repo], {
+      cwd: path.dirname(repo),
+    });
+  try {
+    clone();
+  } catch (error) {
+    if (!fs.existsSync(ledger)) throw error;
+    fs.rmSync(repo, { recursive: true, force: true });
+    clone();
+  }
+}
+
 export function syncLedger(tasksConfig) {
   if (!tasksConfig.ledger) throw new Error('tasks.ledger não configurado.');
   const branch = tasksConfig.branch || 'main';
@@ -96,9 +113,7 @@ export function syncLedger(tasksConfig) {
   // Keep the string-returning API; direct callers own this directory's lifetime.
   const repo = fs.mkdtempSync(`${cache}.operation-`);
   try {
-    git(['clone', '--branch', branch, '--single-branch', tasksConfig.ledger, repo], {
-      cwd: path.dirname(repo),
-    });
+    cloneLedger(tasksConfig.ledger, branch, repo);
     git(['config', 'user.name', tasksConfig.gitUserName || 'vibecora-task-system'], {
       cwd: repo,
     });
