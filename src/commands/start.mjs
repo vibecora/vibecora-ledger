@@ -224,8 +224,10 @@ export async function collectReadings({ cwd, config, env = process.env }) {
 
 // Uma leitura do ledger para a fila e para a tarefa pedida. Falhar aqui não
 // muda o veredito, que é do Git e das travas, mas a abertura diz que é parcial.
-async function readQueue(args, { cwd, config }) {
+async function readQueue(args, { cwd, config, blocked }) {
   if (!config.tasks?.enabled) return null;
+  // Sessão bloqueada sem tarefa pedida não precisa clonar o ledger só para esconder a fila.
+  if (blocked && !args.taskId) return null;
   try {
     const tasks = taskConfig(config);
     return await withLedger(tasks, (repo) => {
@@ -234,7 +236,7 @@ async function readQueue(args, { cwd, config }) {
       const { commitExists } = makeGitFacts({ cwd, mainRef: config.git?.mainRef || 'main' });
       return {
         read: true,
-        queue: queueSummary(board, clock),
+        ...(!blocked ? { queue: queueSummary(board, clock) } : {}),
         ...(args.taskId ? { briefing: taskBriefing(board, args.taskId, { ...clock, commitExists }) } : {}),
       };
     });
@@ -243,8 +245,12 @@ async function readQueue(args, { cwd, config }) {
   }
 }
 
-function printQueue(args, ledger, blocked) {
-  if (!ledger) return;
+function printQueue(args, ledger, blocked, config) {
+  if (!config.tasks?.enabled) return;
+  if (!ledger) {
+    if (blocked) console.log('\nA fila aparece quando a abertura estiver livre.');
+    return;
+  }
   if (!ledger.read) {
     console.log(`\nLEITURA PARCIAL — a fila não foi lida: ${ledger.error}\n  Não assuma nem entregue tarefa antes de conseguir ler o ledger.`);
     return;
@@ -255,13 +261,19 @@ function printQueue(args, ledger, blocked) {
 }
 
 export async function run(args, { cwd = process.cwd(), config, configInfo }) {
+  if (Object.hasOwn(args, 'taskId') && !args.taskId?.trim()) {
+    const message = '--task-id veio sem valor; informe o id ou retire a opção.';
+    console.error(`ID_REQUIRED: ${message}`);
+    if (args.json) console.log(JSON.stringify({ refused: { code: 'ID_REQUIRED', message } }, null, 2));
+    return 2;
+  }
   const { readings, measured, constraintErrors } = await collectReadings({
     cwd,
     config,
   });
 
   const state = evaluateOpening(readings);
-  const ledger = await readQueue(args, { cwd, config });
+  const ledger = await readQueue(args, { cwd, config, blocked: state.blocked });
   const payload = { ...state, measured, ...(ledger ? { ledger } : {}) };
 
   if (args.json) {
@@ -313,7 +325,7 @@ export async function run(args, { cwd = process.cwd(), config, configInfo }) {
   // contornar o mecanismo.
   for (const e of constraintErrors) console.log(`  (aviso) ${e}`);
 
-  printQueue(args, ledger, state.blocked);
+  printQueue(args, ledger, state.blocked, config);
   if (!readings.snapshotUsed) return state.blocked ? 1 : 0;
 
   // Sem retrato não há o que resumir, e chamar o brief só produziria um erro

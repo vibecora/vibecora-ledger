@@ -101,7 +101,15 @@ async function briefTask(args, { cwd, config }) {
 }
 
 export function run(args, { cwd, config }) {
-  if (args.taskId !== undefined) return briefTask(args, { cwd, config });
+  if (Object.hasOwn(args, 'taskId')) {
+    if (!args.taskId?.trim()) {
+      const message = '--task-id veio sem valor; informe o id ou retire a opção.';
+      console.error(`ID_REQUIRED: ${message}`);
+      if (args.json) console.log(JSON.stringify({ refused: { code: 'ID_REQUIRED', message } }, null, 2));
+      return 2;
+    }
+    return briefTask(args, { cwd, config });
+  }
   if (!usesSnapshot(config)) {
     console.error(`brief: ${NO_SNAPSHOT} Use brief --task-id <id>.`);
     return 2;

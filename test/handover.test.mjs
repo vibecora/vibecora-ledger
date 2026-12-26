@@ -221,6 +221,73 @@ test('start sem retrato mostra a fila numa leitura só do ledger, e a tarefa ped
     assert.equal(blocked.code, 1);
     assert.doesNotMatch(blocked.out, /Próxima executável/);
     assert.match(blocked.out, /primeira verificada/);
+
+    const blockedJsonWithTask = runCli(repo.dir, ['start', '--task-id', 'primeira', '--json'], { env });
+    assert.equal(blockedJsonWithTask.code, 1);
+    const parsedBlockedWithTask = JSON.parse(blockedJsonWithTask.out);
+    assert.equal(parsedBlockedWithTask.ledger.queue, undefined);
+    assert.equal(parsedBlockedWithTask.ledger.briefing.task.id, 'primeira');
+
+    // Bloqueado sem --task-id: não clona o ledger e não oferece fila em texto nem em --json.
+    fs.writeFileSync(log, '');
+    const blockedNoTask = runCli(repo.dir, ['start'], { env });
+    assert.equal(blockedNoTask.code, 1);
+    assert.match(blockedNoTask.out, /A fila aparece quando a abertura estiver livre/);
+    assert.doesNotMatch(blockedNoTask.out, /Próxima executável/);
+    const blockedNoTaskJson = runCli(repo.dir, ['start', '--json'], { env });
+    assert.equal(blockedNoTaskJson.code, 1);
+    assert.equal(JSON.parse(blockedNoTaskJson.out).ledger, undefined);
+    assert.equal(fs.readFileSync(log, 'utf8').split('\n').filter((line) => line === 'clone').length, 0);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test('start e brief recusam --task-id vazio com ID_REQUIRED antes de clonar o ledger', () => {
+  const fixture = taskFixture();
+  try {
+    const repo = withoutSnapshot(fixture);
+    const shim = path.join(fixture.root, 'bin');
+    const log = path.join(fixture.root, 'git.log');
+    const real = execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim();
+    fs.mkdirSync(shim);
+    fs.writeFileSync(log, '');
+    fs.writeFileSync(path.join(shim, 'git'), `#!/bin/sh\necho "$1" >> '${log}'\nexec '${real}' "$@"\n`, { mode: 0o755 });
+    const base = envWithoutGh();
+    const env = { ...base, PATH: `${shim}${path.delimiter}${base.PATH}` };
+
+    for (const argv of [
+      ['start', '--task-id', ''],
+      ['start', '--task-id', '   ', '--json'],
+      ['start', '--task-id', '--json'],
+      ['brief', '--task-id', ''],
+      ['brief', '--task-id', '   ', '--json'],
+      ['brief', '--task-id', '--json'],
+    ]) {
+      const result = runCli(repo.dir, argv, { env });
+      assert.equal(result.code, 2, argv.join(' '));
+      assert.match(result.err, /^ID_REQUIRED:/);
+      if (argv.includes('--json')) {
+        assert.equal(JSON.parse(result.out).refused.code, 'ID_REQUIRED');
+      }
+    }
+    assert.equal(fs.readFileSync(log, 'utf8').split('\n').filter((line) => line === 'clone').length, 0);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test('brief de tarefa READY vista de outro clone indica task recover quando falta o commit local', () => {
+  const { fixture, ana, bia, as, note } = anaStops({ withCopy: false });
+  try {
+    assert.equal(as(ana.dir, 'ana', 'unblock', '--task-id', 'alerta').code, 0);
+    ana.git('add', 'src/alerta.mjs');
+    ana.git('commit', '-qm', 'entrega alerta');
+    const finished = as(ana.dir, 'ana', 'finish', '--task-id', 'alerta', '--claim-epoch', '1',
+      ...note({ done: ['entregue'] }));
+    assert.equal(finished.code, 0, finished.err);
+    const text = runCli(bia, ['brief', '--task-id', 'alerta']).out;
+    assert.match(text, /o commit da nota não está neste clone \(salvo como candidato; use task recover\)\./);
   } finally {
     fixture.cleanup();
   }

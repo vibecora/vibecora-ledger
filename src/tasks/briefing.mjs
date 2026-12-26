@@ -119,7 +119,13 @@ export function formatBriefing(briefing) {
   const { note } = lastNote;
   lines.push('', `── nota de ${shortAgentRef(lastNote.agent)}, época ${lastNote.claimEpoch}, ${lastNote.at} (relato, não medição) ──`);
   if (briefing.revisedAfterNote) lines.push('  ATENÇÃO: a tarefa foi revisada depois desta nota; confira o que ela dá por pronto.');
-  if (material.gap !== 'NONE') lines.push(`  ATENÇÃO: ${GAPS[material.gap]}.`);
+  if (material.gap !== 'NONE') {
+    const recoverHint = material.gap === 'COMMIT_MISSING' && task.status === 'ready' &&
+      material.candidateCommit && material.candidateCommit === note.git?.commit
+      ? ' (salvo como candidato; use task recover)'
+      : '';
+    lines.push(`  ATENÇÃO: ${GAPS[material.gap]}${recoverHint}.`);
+  }
   if (note.git?.commit) add('onde', `branch ${note.git.branch || '(solta)'}, commit ${note.git.commit.slice(0, 7)} (medido)`);
   add('próximo passo', note.next);
   const list = (label, items, format = (item) => item) => {

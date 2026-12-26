@@ -10,6 +10,9 @@
 - Checkpoint (`task arm` e `claim` em recurso baixo): respeita `git.mainRef` ao calcular
   a base em `origin/<mainRef>`, evitando empacotar o histórico inteiro em repositórios
   cuja branch principal não é `main`.
+- `start` e `brief`: `--task-id` vazio é recusado com `ID_REQUIRED` antes de clonar o
+  ledger; `start` bloqueado sem `--task-id` não clona o ledger e `--json` também omite a
+  fila quando bloqueado; `brief` de tarefa `READY` noutro clone indica `task recover`.
 
 ## [0.8.2] — 2026-12-25
 
