@@ -5,6 +5,8 @@
 - Ledger em pasta local: a leitura que falha porque o Git compactou o repositório no
   meio da cópia é repetida uma vez. Falha que persiste sai como erro; ledger remoto não é
   repetido.
+- `brief --task-id`: checkpoint armado em outra época de claim não zera mais a lacuna
+  (`material.gap`) de uma nota deixada por titular anterior.
 
 ## [0.8.2] — 2026-12-25
 

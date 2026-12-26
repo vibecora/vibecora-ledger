@@ -137,6 +137,41 @@ test('revisão posterior à nota avisa que o relato fala de outro aceite', () =>
   assert.equal(brief(revised).task.doneWhen, 'depois');
 });
 
+test('checkpoint de outra época não apaga a lacuna de uma nota anterior', () => {
+  const A = { type: 'codex', id: 'ana' };
+  const B = { type: 'codex', id: 'bia' };
+  let n = 0;
+  const event = (type, fields) => ({ id: `e${n += 1}`, type, at: `2026-12-01T00:00:0${n}Z`, ...fields });
+  const base = [
+    event('task_drafted', { agent: A, task: { id: 't', title: 'T', objective: 'o', doneWhen: 'd', dependencies: [] },
+      proposal: { id: 'p', taskId: 't', suggestedRank: 1 } }),
+    event('proposal_approved', { proposalId: 'p', approvedBy: '@x', approvalRef: 'r' }),
+    event('task_claimed', { taskId: 't', agent: A, claimEpoch: 1 }),
+    event('task_impeded', { taskId: 't', agent: A, code: 'RELEASED', reason: 'devolvida',
+      note: { next: 'continuar', git: { commit: 'c1', branch: 'main', clean: false } } }),
+  ];
+  const gapOf = (list) => taskBriefing(reduceTaskEvents(list), 't', { now: '2026-12-01T01:00:00Z', staleHours: 72 }).material.gap;
+
+  assert.equal(gapOf(base), 'DIRTY_TREE');
+
+  // Simétrico positivo: checkpoint posterior da MESMA época salva a árvore da nota.
+  const sameEpoch = [
+    ...base,
+    event('checkpoint_armed', { taskId: 't', checkpoint: { epoch: 1, claimEpoch: 1, path: 'projects/p/checkpoints/t/1.enc' } }),
+  ];
+  assert.equal(gapOf(sameEpoch), 'NONE');
+
+  // Negativo: outro agente assume (época 2) e arma checkpoint (ex.: cota baixa ou arm sem nota);
+  // a cópia é da árvore de Bia, não da árvore suja de Ana.
+  const nextEpoch = [
+    ...base,
+    event('task_impediment_cleared', { taskId: 't', agent: B }),
+    event('checkpoint_armed', { taskId: 't', checkpoint: { epoch: 2, claimEpoch: 2, path: 'projects/p/checkpoints/t/2.enc' } }),
+    event('task_claimed', { taskId: 't', agent: B, claimEpoch: 2 }),
+  ];
+  assert.equal(gapOf(nextEpoch), 'DIRTY_TREE');
+});
+
 // Projeto sem retrato: `files.handoff` nulo.
 function withoutSnapshot(fixture) {
   const repo = fixture.consumer;
