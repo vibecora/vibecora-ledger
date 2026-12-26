@@ -4,7 +4,7 @@ import path from 'node:path';
 import { NO_SNAPSHOT, taskConfig, usesSnapshot } from '../config.mjs';
 import { makeGitFacts } from '../gitFacts.mjs';
 import { formatBriefing, taskBriefing } from '../tasks/briefing.mjs';
-import { currentBoard, withLedger } from '../tasks/ledger.mjs';
+import { readBoard } from '../tasks/ledger.mjs';
 import { detectVersion, summarizeV2 } from '../legacyV2.mjs';
 import { parseYaml } from '../yaml.mjs';
 
@@ -85,15 +85,14 @@ function printText(b) {
 async function briefTask(args, { cwd, config }) {
   try {
     const tasks = taskConfig(config);
-    return await withLedger(tasks, (repo) => {
-      const briefing = taskBriefing(currentBoard(repo, tasks.project), args.taskId, {
-        now: new Date(), staleHours: tasks.staleHours,
-        commitExists: makeGitFacts({ cwd, mainRef: config.git?.mainRef || 'main' }).commitExists,
-      });
-      if (!briefing) throw new Error(`Tarefa inexistente: ${args.taskId || '(id vazio)'}.`);
-      console.log(args.json ? JSON.stringify(briefing, null, 2) : formatBriefing(briefing));
-      return 0;
+    const board = await readBoard(tasks);
+    const briefing = taskBriefing(board, args.taskId, {
+      now: new Date(), staleHours: tasks.staleHours,
+      commitExists: makeGitFacts({ cwd, mainRef: config.git?.mainRef || 'main' }).commitExists,
     });
+    if (!briefing) throw new Error(`Tarefa inexistente: ${args.taskId || '(id vazio)'}.`);
+    console.log(args.json ? JSON.stringify(briefing, null, 2) : formatBriefing(briefing));
+    return 0;
   } catch (error) {
     console.error(error.message);
     return 2;

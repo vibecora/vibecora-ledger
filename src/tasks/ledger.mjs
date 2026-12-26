@@ -22,6 +22,7 @@ function git(args, { cwd, allowFailure = false } = {}) {
     return execFileSync('git', args, {
       cwd,
       encoding: 'utf8',
+      maxBuffer: 64 * 1024 * 1024,
       stdio: ['ignore', 'pipe', 'pipe'],
       timeout: 20_000,
       killSignal: 'SIGKILL',
@@ -55,20 +56,23 @@ export function projectPaths(repo, project) {
   };
 }
 
-export function readEvents(repo, project) {
-  const file = projectPaths(repo, project).events;
-  if (!fs.existsSync(file)) return [];
-  return fs
-    .readFileSync(file, 'utf8')
+function parseEvents(text, label) {
+  return text
     .split('\n')
     .filter(Boolean)
     .map((line, index) => {
       try {
         return JSON.parse(line);
       } catch (error) {
-        throw new Error(`${file}:${index + 1}: JSON inválido (${error.message}).`);
+        throw new Error(`${label}:${index + 1}: JSON inválido (${error.message}).`);
       }
     });
+}
+
+export function readEvents(repo, project) {
+  const file = projectPaths(repo, project).events;
+  if (!fs.existsSync(file)) return [];
+  return parseEvents(fs.readFileSync(file, 'utf8'), file);
 }
 
 export function writeProjection(repo, project, events) {
@@ -189,6 +193,47 @@ export function appendEventsAndPush({
 
 export function currentBoard(repo, project) {
   return reduceTaskEvents(readEvents(repo, project), { project });
+}
+
+function isLocalLedgerPath(ledger) {
+  if (typeof ledger !== 'string' || !ledger.trim()) return false;
+  const value = ledger.trim();
+  if (/^[a-z][a-z\d+.-]*:\/\//i.test(value)) return false;
+  if (/^[^/\\:]+:/.test(value)) return false;
+  return true;
+}
+
+function resolveLocalGitDir(ledger) {
+  const resolved = path.resolve(ledger);
+  if (!fs.existsSync(resolved)) {
+    throw new Error(`Ledger local não encontrado: ${resolved}.`);
+  }
+  const nested = path.join(resolved, '.git');
+  if (fs.existsSync(nested)) {
+    return git(['-C', resolved, 'rev-parse', '--absolute-git-dir']);
+  }
+  git(['--git-dir', resolved, 'rev-parse', '--git-dir']);
+  return resolved;
+}
+
+// Leitura direta via plumbing Git para ledger local: evita clonar o repositório
+// inteiro para /tmp a cada consulta e não sofre a corrida de cópia do clone
+// local durante git gc. Ledgers remotos continuam usando clone isolado.
+export async function readBoard(tasksConfig) {
+  if (!tasksConfig.ledger) throw new Error('tasks.ledger não configurado.');
+  const branch = tasksConfig.branch || 'main';
+  const project = safeSegment(tasksConfig.project, 'project');
+  if (!isLocalLedgerPath(tasksConfig.ledger)) {
+    return withLedger(tasksConfig, (repo) => currentBoard(repo, project));
+  }
+  const gitDir = resolveLocalGitDir(tasksConfig.ledger);
+  const commit = git(['--git-dir', gitDir, 'rev-parse', '--verify', `refs/heads/${branch}^{commit}`]);
+  const relPath = `projects/${project}/events.jsonl`;
+  const present = git(['--git-dir', gitDir, 'ls-tree', '--name-only', commit, '--', relPath]);
+  if (!present) return reduceTaskEvents([], { project });
+  const spec = `${commit}:${relPath}`;
+  const raw = git(['--git-dir', gitDir, 'cat-file', 'blob', spec]);
+  return reduceTaskEvents(parseEvents(raw, spec), { project });
 }
 
 export function relativeCheckpointPath(project, taskId, epoch) {

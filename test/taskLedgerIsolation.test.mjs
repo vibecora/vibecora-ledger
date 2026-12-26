@@ -6,7 +6,8 @@ import test from 'node:test';
 import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
 
-import { syncLedger, withLedger } from '../src/tasks/ledger.mjs';
+import { readBoard, syncLedger, withLedger } from '../src/tasks/ledger.mjs';
+import { agentArgs, propose, runCli, taskFixture } from './helpers.mjs';
 
 const ledgerModule = new URL('../src/tasks/ledger.mjs', import.meta.url).href;
 const workerSource = `
@@ -249,4 +250,66 @@ test('ledger remoto ou inexistente não é repetido', t => {
   assert.equal(clones(), 1);
   assert.throws(() => syncLedger({ ...config, ledger: path.join(config.root, 'nada.git') }));
   assert.equal(clones(), 2);
+});
+
+test('readBoard em ledger local lê sem clonar, bate com clone remoto e recusa pasta comum', async t => {
+  const config = fixture(t);
+  const a = worker(t, config);
+  await a.message('ready');
+  assert.equal((await a.release({ action: 'write', id: 'tarefa-plumbing' })).error, undefined);
+
+  // Equivalência com ledger remoto (file://) após compactação (git gc).
+  git(config.root, '--git-dir', config.ledger, 'gc', '--quiet');
+  const fromClone = await readBoard({ ...config, ledger: `file://${config.ledger}`, project: 'p' });
+
+  // Mesmo com todo `git clone` quebrado, readBoard local lê via plumbing sem clonar nada.
+  const clones = failingClones(t, config.root, 99);
+  const localBoard = await readBoard({ ...config, project: 'p' });
+  const emptyProject = await readBoard({ ...config, project: 'outro-vazio' });
+  assert.equal(clones(), 0);
+  assert.equal(localBoard.tasks['tarefa-plumbing'].title, 'tarefa-plumbing');
+  assert.equal(emptyProject.eventCount, 0);
+  assert.deepEqual(localBoard, fromClone);
+
+  // Repositório local não-bare também é lido; pasta comum dentro dele não sobe para o repo pai.
+  const nonBare = await readBoard({ ledger: path.join(config.root, 'seed'), project: 'p' });
+  assert.equal(nonBare.eventCount, 0);
+  const plainDir = path.join(config.root, 'seed', 'subpasta-nao-git');
+  fs.mkdirSync(plainDir, { recursive: true });
+  await assert.rejects(readBoard({ ledger: plainDir, project: 'p' }));
+  await assert.rejects(readBoard({ ledger: path.join(config.root, 'inexistente.git'), project: 'p' }));
+});
+
+test('comandos CLI só de leitura (list, waiting, brief, resume) não clonam ledger local e batem com file://', t => {
+  const fx = taskFixture();
+  t.after(() => fx.cleanup());
+  const repo = fx.consumer;
+  const proposalId = JSON.parse(propose(repo, 't-read', 1).out).proposalId;
+  assert.equal(runCli(repo.dir, ['task', 'approve', proposalId, '--approval-ref', 'thread:r', '--approval-summary', 'ok']).code, 0);
+  assert.equal(runCli(repo.dir, ['task', 'claim', '--task-id', 't-read', ...agentArgs('ana')]).code, 0);
+
+  const shim = path.join(fx.root, 'bin');
+  const log = path.join(fx.root, 'git.log');
+  const real = execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim();
+  fs.mkdirSync(shim);
+  fs.writeFileSync(log, '');
+  fs.writeFileSync(path.join(shim, 'git'), `#!/bin/sh\necho "$1" >> '${log}'\nexec '${real}' "$@"\n`, { mode: 0o755 });
+  const envLocal = { ...process.env, PATH: `${shim}${path.delimiter}${process.env.PATH}` };
+  for (const key of ['VIBECORA_AGENT_TYPE', 'VIBECORA_AGENT_ID', 'CODEX_THREAD_ID', 'VIBECORA_LEDGER']) delete envLocal[key];
+  const envRemote = { ...envLocal, VIBECORA_LEDGER: `file://${fx.bare}` };
+
+  for (const argv of [
+    ['task', 'list', '--json'],
+    ['task', 'list', '--waiting', 'conductor', '--json'],
+    ['brief', '--task-id', 't-read', '--json'],
+    ['task', 'resume', '--json'],
+  ]) {
+    fs.writeFileSync(log, '');
+    const localRes = runCli(repo.dir, argv, { env: envLocal });
+    assert.equal(localRes.code, 0, `${argv.join(' ')}: ${localRes.err}`);
+    assert.equal(fs.readFileSync(log, 'utf8').split('\n').filter((l) => l === 'clone').length, 0, `${argv.join(' ')} não deve clonar`);
+    const remoteRes = runCli(repo.dir, argv, { env: envRemote });
+    assert.equal(remoteRes.code, 0, remoteRes.err);
+    assert.deepEqual(JSON.parse(localRes.out), JSON.parse(remoteRes.out), argv.join(' '));
+  }
 });

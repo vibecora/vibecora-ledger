@@ -9,7 +9,7 @@ import { evaluateOpening } from '../opening.mjs';
 import { parseYaml } from '../yaml.mjs';
 import { taskConfig, usesSnapshot } from '../config.mjs';
 import { formatBriefing, formatQueueSummary, queueSummary, taskBriefing } from '../tasks/briefing.mjs';
-import { currentBoard, withLedger } from '../tasks/ledger.mjs';
+import { readBoard } from '../tasks/ledger.mjs';
 import { run as briefRun } from './brief.mjs';
 
 // `vibecora-ledger start` — o PRIMEIRO comando de uma sessão.
@@ -230,16 +230,14 @@ async function readQueue(args, { cwd, config, blocked }) {
   if (blocked && !args.taskId) return null;
   try {
     const tasks = taskConfig(config);
-    return await withLedger(tasks, (repo) => {
-      const board = currentBoard(repo, tasks.project);
-      const clock = { now: new Date(), staleHours: tasks.staleHours };
-      const { commitExists } = makeGitFacts({ cwd, mainRef: config.git?.mainRef || 'main' });
-      return {
-        read: true,
-        ...(!blocked ? { queue: queueSummary(board, clock) } : {}),
-        ...(args.taskId ? { briefing: taskBriefing(board, args.taskId, { ...clock, commitExists }) } : {}),
-      };
-    });
+    const board = await readBoard(tasks);
+    const clock = { now: new Date(), staleHours: tasks.staleHours };
+    const { commitExists } = makeGitFacts({ cwd, mainRef: config.git?.mainRef || 'main' });
+    return {
+      read: true,
+      ...(!blocked ? { queue: queueSummary(board, clock) } : {}),
+      ...(args.taskId ? { briefing: taskBriefing(board, args.taskId, { ...clock, commitExists }) } : {}),
+    };
   } catch (error) {
     return { read: false, error: error.message };
   }

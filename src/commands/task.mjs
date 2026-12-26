@@ -15,6 +15,7 @@ import {
   currentBoard,
   ledgerCacheDir,
   newEvent,
+  readBoard,
   relativeCheckpointPath,
   withLedger,
 } from '../tasks/ledger.mjs';
@@ -798,18 +799,41 @@ export async function run(args, ctx) {
       throw new TaskRefusal('NOTE_INVALID', '--note vai em task arm, block ou finish (sem --integrated).');
     }
     const tasks = taskConfig(ctx.config);
+    const now = new Date();
+    if (args.waiting) {
+      const result = waitingConductor(await readBoard(tasks));
+      print(args.json ? result : formatWaiting(result), args.json);
+      return 0;
+    }
+    if (action === 'list') {
+      const board = await readBoard(tasks);
+      print(
+        args.json
+          ? boardView(board, { now, staleHours: tasks.staleHours })
+          : formatList(board, { now, staleHours: tasks.staleHours }),
+        args.json,
+      );
+      return 0;
+    }
+    if (action === 'resume' && !args.claim) {
+      print({ resumable: resumable(await readBoard(tasks)) }, args.json);
+      return 0;
+    }
+    if (action === 'recover') {
+      const taskId = required(args.taskId, '--task-id');
+      const task = (await readBoard(tasks)).tasks[taskId];
+      if (!task) throw new Error(`Tarefa inexistente: ${taskId}.`);
+      const result = recoverCandidate({
+        cwd: ctx.cwd, candidate: task.candidate, project: tasks.project, taskId,
+        commit: task.candidateCommit,
+        repository: required(args.candidateRepository, '--candidate-repository'),
+      });
+      print(result, args.json);
+      return 0;
+    }
     return await withLedger(tasks, async (repo) => {
       let result;
-      const now = new Date();
-      if (args.waiting) {
-        result = waitingConductor(currentBoard(repo, tasks.project));
-        print(args.json ? result : formatWaiting(result), args.json);
-        return 0;
-      }
-      if (action === 'list') {
-        result = boardView(currentBoard(repo, tasks.project), { now, staleHours: tasks.staleHours });
-      }
-      else if (action === 'revise') result = revise(args, repo, tasks);
+      if (action === 'revise') result = revise(args, repo, tasks);
       else if (action === 'propose') result = propose(args, repo, tasks);
       else if (action === 'approve') result = approve(args, repo, tasks);
       else if (action === 'reject') result = reject(args, repo, tasks);
@@ -818,19 +842,9 @@ export async function run(args, ctx) {
       else if (action === 'arm') result = arm(args, ctx, repo, tasks);
       else if (action === 'resume') result = resume(args, ctx, repo, tasks);
       else if (action === 'finish') result = finish(args, ctx, repo, tasks);
-      else if (action === 'recover') {
-        const taskId = required(args.taskId, '--task-id');
-        const task = currentBoard(repo, tasks.project).tasks[taskId];
-        if (!task) throw new Error(`Tarefa inexistente: ${taskId}.`);
-        result = recoverCandidate({
-          cwd: ctx.cwd, candidate: task.candidate, project: tasks.project, taskId,
-          commit: task.candidateCommit,
-          repository: required(args.candidateRepository, '--candidate-repository'),
-        });
-      }
       else result = setImpediment(args, ctx, repo, tasks, action === 'block');
 
-      print(action === 'list' && !args.json ? formatList(currentBoard(repo, tasks.project), { now, staleHours: tasks.staleHours }) : result, args.json);
+      print(result, args.json);
       return 0;
     });
   } catch (error) {

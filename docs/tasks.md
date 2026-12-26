@@ -390,13 +390,15 @@ merge-base calculado, sem substituir o responsável atual.
 
 ### Isolamento e ciclo de vida do ledger
 
-Cada operação usa um clone temporário privado, inclusive `list` e `resume`
-sem claim. `cacheDir` (ou o caminho derivado de `VIBE_CORA_TASK_CACHE`) é
-somente um namespace: o clone fica em um diretório irmão
-`<cacheDir>.operation-<sufixo aleatório>`, criado atomicamente. Um cache antigo
-ou conteúdo do chamador nesse caminho não é reutilizado, limpo ou sobrescrito.
-Isso evita também corridas durante o primeiro clone. O custo é um clone por
-operação, sem aceleração por cache compartilhado.
+Escritas e ledgers remotos usam um clone temporário privado. `cacheDir` (ou o
+caminho derivado de `VIBE_CORA_TASK_CACHE`) é somente um namespace: o clone fica
+em um diretório irmão `<cacheDir>.operation-<sufixo aleatório>`, criado
+atomicamente. Um cache antigo ou conteúdo do chamador nesse caminho não é
+reutilizado, limpo ou sobrescrito. Isso evita também corridas durante o primeiro
+clone. Comandos somente leitura em ledger local (`start`, `brief --task-id`,
+`task list`, `task resume` sem `--claim` e `task recover`) leem `events.jsonl`
+diretamente de um commit imutável via plumbing Git, sem clonar a árvore de
+trabalho para `/tmp`.
 
 A pequena cache de medições permanece separada por agente em
 `<cacheDir>.measurements/<projeto>-<hash-do-agente>.json`, com substituição

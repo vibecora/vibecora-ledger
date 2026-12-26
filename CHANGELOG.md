@@ -16,6 +16,10 @@
 - Caminho portável do ledger: `init` grava caminhos sob `$HOME` com prefixo `~/`,
   `tasks.ledger` expande `~/` na leitura e `VIBECORA_LEDGER` sobrescreve o destino sem
   alterar a configuração versionada.
+- Leitura direta em ledger local: `start`, `brief --task-id`, `task list`, `task resume`
+  (sem `--claim`) e `task recover` leem `events.jsonl` via plumbing Git de um commit
+  imutável, sem clonar o repositório inteiro para `/tmp` (escritas e ledgers remotos
+  seguem usando clone isolado).
 
 ## [0.8.2] — 2026-12-25
 

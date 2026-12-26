@@ -200,7 +200,7 @@ test('start sem retrato mostra a fila numa leitura só do ledger, e a tarefa ped
 
     const text = runCli(repo.dir, ['start', '--task-id', 'primeira'], { env });
     assert.equal(text.code, 0, text.err);
-    assert.equal(fs.readFileSync(log, 'utf8').split('\n').filter((line) => line === 'clone').length, 1);
+    assert.equal(fs.readFileSync(log, 'utf8').split('\n').filter((line) => line === 'clone').length, 0);
     assert.match(text.out, /Próxima executável: primeira/);
     assert.match(text.out, /primeira verificada/);
     assert.doesNotMatch(text.out, /retrato/i);
@@ -210,6 +210,15 @@ test('start sem retrato mostra a fila numa leitura só do ledger, e a tarefa ped
     assert.equal(json.ledger.read, true);
     assert.equal(json.ledger.queue.next.id, 'primeira');
     assert.equal(json.detectors.snapshot_stale.fired, false);
+
+    // Via protocolo remoto (file://), o start usa clone isolado (1 só) e devolve o mesmo resultado.
+    fs.writeFileSync(log, '');
+    const remoteJson = JSON.parse(runCli(repo.dir, ['start', '--task-id', 'primeira', '--json'], {
+      env: { ...env, VIBECORA_LEDGER: `file://${fixture.bare}` },
+    }).out);
+    assert.equal(fs.readFileSync(log, 'utf8').split('\n').filter((line) => line === 'clone').length, 1);
+    const localJson = JSON.parse(runCli(repo.dir, ['start', '--task-id', 'primeira', '--json'], { env }).out);
+    assert.deepEqual(localJson.ledger, remoteJson.ledger);
 
     const away = path.join(fixture.root, 'outro');
     git(fixture.root, 'clone', '-q', git(repo.dir, 'remote', 'get-url', 'origin'), away);
