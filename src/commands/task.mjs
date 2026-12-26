@@ -347,7 +347,7 @@ function checkpointTemp() {
   return { root, file: path.join(root, 'checkpoint.enc') };
 }
 
-function makeCheckpoint({ cwd, tasks, task, epoch, claimEpoch }) {
+function makeCheckpoint({ cwd, tasks, task, epoch, claimEpoch, mainRef = 'main' }) {
   const temp = checkpointTemp();
   try {
     const key = loadCheckpointKey({
@@ -359,6 +359,7 @@ function makeCheckpoint({ cwd, tasks, task, epoch, claimEpoch }) {
       outputPath: temp.file,
       key,
       maxBytes: tasks.maxCheckpointBytes,
+      mainRef,
     });
     const relativePath = relativeCheckpointPath(tasks.project, task.id, epoch);
     return {
@@ -451,7 +452,7 @@ function claimTask(args, ctx, repo, tasks, task, agent, record = {}) {
   let armed = null;
   if (decision.arm) {
     const epoch = Math.max(claimEpoch, (task.checkpoint?.epoch || 0) + 1);
-    armed = makeCheckpoint({ cwd: ctx.cwd, tasks, task, epoch, claimEpoch });
+    armed = makeCheckpoint({ cwd: ctx.cwd, tasks, task, epoch, claimEpoch, mainRef: ctx.config?.git?.mainRef || 'main' });
     events.push(armed.event);
     files.push(armed.file);
   }
@@ -524,7 +525,7 @@ function arm(args, ctx, repo, tasks) {
   }
   const note = readNote(args, ctx, task, agent, { nextRequired: true });
   const epoch = (task.checkpoint?.epoch || 0) + 1;
-  const armed = makeCheckpoint({ cwd: ctx.cwd, tasks, task, epoch, claimEpoch });
+  const armed = makeCheckpoint({ cwd: ctx.cwd, tasks, task, epoch, claimEpoch, mainRef: ctx.config?.git?.mainRef || 'main' });
   try {
     append({
       repo,

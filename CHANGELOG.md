@@ -7,6 +7,9 @@
   repetido.
 - `brief --task-id`: checkpoint armado em outra época de claim não zera mais a lacuna
   (`material.gap`) de uma nota deixada por titular anterior.
+- Checkpoint (`task arm` e `claim` em recurso baixo): respeita `git.mainRef` ao calcular
+  a base em `origin/<mainRef>`, evitando empacotar o histórico inteiro em repositórios
+  cuja branch principal não é `main`.
 
 ## [0.8.2] — 2026-12-25
 

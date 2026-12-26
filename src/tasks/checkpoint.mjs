@@ -137,16 +137,17 @@ function capturePatch(cwd, file, args) {
   }
 }
 
-function createPayload(cwd) {
+function createPayload(cwd, mainRef = 'main') {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vah-checkpoint-'));
   const payload = path.join(root, 'payload');
   fs.mkdirSync(payload);
+  const remoteRef = `origin/${mainRef}`;
   const remoteMain = optionalGit(
-    ['rev-parse', '--verify', '--quiet', 'origin/main'],
+    ['rev-parse', '--verify', '--quiet', remoteRef],
     cwd,
   );
   const base = remoteMain
-    ? git(['merge-base', 'origin/main', 'HEAD'], cwd)
+    ? git(['merge-base', remoteRef, 'HEAD'], cwd)
     : git(['rev-list', '--max-parents=0', 'HEAD'], cwd).split('\n')[0];
   const head = git(['rev-parse', 'HEAD'], cwd);
   const sensitive = changedPaths(cwd, base).filter(isCredentialPath);
@@ -244,8 +245,9 @@ export function captureCheckpoint({
   outputPath,
   key,
   maxBytes = 25 * 1024 * 1024,
+  mainRef = 'main',
 }) {
-  const captured = createPayload(cwd);
+  const captured = createPayload(cwd, mainRef);
   try {
     encryptPayload(captured.payload, key, outputPath);
     const bytes = fs.statSync(outputPath).size;
