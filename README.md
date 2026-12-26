@@ -39,7 +39,7 @@ resumo. A precedência é **medição ao vivo > travas versionadas > relato**.
 ## Instalação
 
 ```bash
-npm i -D github:vibecora/vibecora-ledger#v0.8.3
+npm i -D github:vibecora/vibecora-ledger#v0.8.4
 ```
 
 Node ≥ 20 e Git. `gh` é opcional: sem ele, PRs abertas não são lidas e a saída
@@ -182,7 +182,10 @@ existiram no histórico Git dele; sem commit, fica inerte.
 ```
 
 - `tasks.ledger` expande `~/` no momento da leitura, e `VIBECORA_LEDGER` sobrescreve o
-  valor configurado naquela máquina ou sessão.
+  valor configurado naquela máquina ou sessão. A partir da 0.8.4, um caminho
+  relativo em qualquer dos dois parte do diretório em que você executa a CLI.
+  Se houver agentes em diretórios distintos, use o mesmo caminho absoluto.
+  [Como voltar a uma versão anterior](docs/adoption.md#voltar-a-uma-versão-anterior).
 - `conductor` é quem aprova. A CLI registra a decisão; não prova quem a tomou.
 - `git.mainRef`, se a sua branch principal não é `main`.
 - `audit.releaseBaseUrl`, a base de `GET /api/release`.

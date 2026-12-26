@@ -390,6 +390,12 @@ merge-base calculado, sem substituir o responsável atual.
 
 ### Isolamento e ciclo de vida do ledger
 
+Desde a 0.8.4, caminhos relativos em `tasks.ledger` e `VIBECORA_LEDGER` partem
+do diretório onde o comando foi iniciado, inclusive com `--config`. A CLI fixa
+o mesmo caminho absoluto para a leitura, a escrita e a identificação do cache.
+URLs Git e endereços no formato `git@host:repo` são preservados.
+Para versões anteriores, veja o [procedimento de reversão](adoption.md#voltar-a-uma-versão-anterior).
+
 Escritas e ledgers remotos usam um clone temporário privado. `cacheDir` (ou o
 caminho derivado de `VIBE_CORA_TASK_CACHE`) é somente um namespace: o clone fica
 em um diretório irmão `<cacheDir>.operation-<sufixo aleatório>`, criado

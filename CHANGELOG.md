@@ -1,9 +1,18 @@
 # Changelog
 
+## [0.8.4] — 2026-12-26
+
+- A CLI resolve caminhos relativos de `tasks.ledger` e `VIBECORA_LEDGER` a partir
+  do diretório de execução. Isso impede que uma escrita procure outro ledger de
+  mesmo nome junto ao cache após uma leitura correta.
+- A [reversão](docs/adoption.md#voltar-a-uma-versão-anterior) explica como
+  preservar o destino da fila na 0.8.3 e na 0.8.2. O formato dos eventos permanece igual.
+
 ## [0.8.3] — 2026-12-26
 
-**Compatibilidade:** nenhum campo ou tipo de evento novo. A 0.8.2 lê o ledger gravado
-por esta versão; para voltar, basta fixar a tag anterior.
+A 0.8.2 lê os eventos desta versão. Antes de voltar, configure o destino
+efetivo em `tasks.ledger` com caminho absoluto ou URL Git. A 0.8.2 não
+expande `~/` e ignora `VIBECORA_LEDGER`.
 
 - Ledger em pasta local: a leitura que falha porque o Git compactou o repositório no
   meio da cópia é repetida uma vez. Falha que persiste sai como erro; ledger remoto não é

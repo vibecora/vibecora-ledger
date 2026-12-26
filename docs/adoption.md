@@ -18,10 +18,11 @@ hospedagem, use repositório privado.
 
 ## Vindo da 0.7 (`vibecora-agent-handoff`)
 
-A 0.8 só acrescenta campos: a 0.7 lê e preserva o que ela grava, e voltar é
-trocar a tag. Um projeto por vez:
+A 0.7 lê e preserva os campos que a 0.8 acrescenta aos eventos. Para a
+configuração do caminho, consulte [como voltar a uma versão anterior](#voltar-a-uma-versão-anterior).
+Atualize um projeto por vez.
 
-1. Troque a tag para `v0.8.3`. Scripts que chamam `vibecora-handoff` continuam
+1. Troque a tag para `v0.8.4`. Scripts que chamam `vibecora-handoff` continuam
    funcionando.
 2. Quando quiser deixar o retrato, ponha `"handoff": null` em `files`, apague
    `.agents/handoff.yaml` e `.agents/handoff.input.yaml` e tire `new` e
@@ -33,6 +34,28 @@ trocar a tag. Um projeto por vez:
 
 O retrato em arquivo segue disponível na 0.8 (`init --snapshot`) e sai numa versão
 futura.
+
+## Voltar a uma versão anterior
+
+A 0.8.4 mantém o formato dos eventos. Para voltar à 0.8.3 ou à 0.8.2,
+preserve o destino da fila antes de trocar a tag.
+
+1. Identifique o ledger em uso. Na 0.8.4, `VIBECORA_LEDGER` tem precedência
+   sobre `tasks.ledger`. Anote o caminho absoluto ou a URL Git e confira uma
+   tarefa conhecida com `task list --json`.
+2. Use uma cópia local de `.agents/handoff.config.json` fora do controle de
+   versão. Preencha `tasks.ledger` com esse caminho absoluto ou URL e remova
+   `VIBECORA_LEDGER` da sessão de teste. A 0.8.2 ignora a variável e não
+   expande `~/`. Na 0.8.3, um caminho relativo pode apontar para outra fila
+   durante a escrita.
+3. Com a versão anterior, rode `vibecora-ledger task list --config /caminho/config-local.json --json`.
+   Verifique o projeto e a tarefa conhecida antes de escrever. Continue usando
+   esse arquivo com `--config` em cada comando enquanto precisar da configuração
+   local. Se a fila divergir, pare e confira o destino.
+
+Se a configuração já aponta para o mesmo caminho absoluto ou URL e não depende
+da variável, use o arquivo existente. A reversão dispensa editar eventos ou
+restaurar o repositório do ledger.
 
 ## Configuração
 
