@@ -51,7 +51,10 @@ export const GAPS = Object.freeze({
 // sucessor de dar por recuperado o que só existia na árvore do anterior.
 function gapOf(last, checkpoint, commitExists) {
   if (!last) return null;
-  if (last.on === 'checkpoint_armed' || (checkpoint?.epoch ?? 0) > last.checkpointEpoch) return 'NONE';
+  const sameClaim = checkpoint?.claimEpoch === last.claimEpoch;
+  if (sameClaim && (last.on === 'checkpoint_armed' || checkpoint.epoch > last.checkpointEpoch)) {
+    return 'NONE';
+  }
   const measured = last.note.git;
   if (!measured) return 'UNKNOWN';
   if (!measured.clean) return 'DIRTY_TREE';
