@@ -229,7 +229,7 @@ async function readQueue(args, { cwd, config, blocked }) {
   // Sessão bloqueada sem tarefa pedida não precisa clonar o ledger só para esconder a fila.
   if (blocked && !args.taskId) return null;
   try {
-    const tasks = taskConfig(config);
+    const tasks = taskConfig(config, process.env, cwd);
     const board = await readBoard(tasks);
     const clock = { now: new Date(), staleHours: tasks.staleHours };
     const { commitExists } = makeGitFacts({ cwd, mainRef: config.git?.mainRef || 'main' });

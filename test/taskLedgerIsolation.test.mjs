@@ -313,3 +313,30 @@ test('comandos CLI só de leitura (list, waiting, brief, resume) não clonam led
     assert.deepEqual(JSON.parse(localRes.out), JSON.parse(remoteRes.out), argv.join(' '));
   }
 });
+
+for (const override of [false, true]) {
+  test(`ledger relativo via ${override ? 'VIBECORA_LEDGER' : 'tasks.ledger'} lê e grava no projeto mesmo com homônimo no cache`, t => {
+    const { consumer, bare, cleanup } = taskFixture();
+    t.after(cleanup);
+    const relative = './ledger.git';
+    git(consumer.dir, 'clone', '--bare', bare, relative);
+    const original = git(bare, 'rev-parse', 'main');
+    const env = { ...process.env, VIBECORA_LEDGER: override ? relative : '' };
+    if (!override) {
+      const file = '.agents/handoff.config.json';
+      const config = JSON.parse(fs.readFileSync(path.join(consumer.dir, file), 'utf8'));
+      config.tasks.ledger = relative;
+      consumer.write(file, JSON.stringify(config));
+    }
+    const write = runCli(consumer.dir, [
+      'task', 'propose', 'add', '--task-id', 'local', '--title', 'Local',
+      '--objective', 'Gravar', '--done-when', 'Lido', '--suggested-rank', '1',
+      '--reason', 'Teste', ...agentArgs('writer'),
+    ], { env });
+    assert.equal(write.code, 0, write.err);
+    assert.equal(git(bare, 'rev-parse', 'main'), original, 'a fila junto ao cache deve ficar intacta');
+    const read = runCli(consumer.dir, ['task', 'list', '--json'], { env });
+    assert.equal(read.code, 0, read.err);
+    assert.deepEqual(JSON.parse(read.out).drafts.map(task => task.id), ['local']);
+  });
+}

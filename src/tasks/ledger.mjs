@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 
+import { isLocalLedgerPath } from '../config.mjs';
 import {
   boardProjection,
   reduceTaskEvents,
@@ -193,14 +194,6 @@ export function appendEventsAndPush({
 
 export function currentBoard(repo, project) {
   return reduceTaskEvents(readEvents(repo, project), { project });
-}
-
-function isLocalLedgerPath(ledger) {
-  if (typeof ledger !== 'string' || !ledger.trim()) return false;
-  const value = ledger.trim();
-  if (/^[a-z][a-z\d+.-]*:\/\//i.test(value)) return false;
-  if (/^[^/\\:]+:/.test(value)) return false;
-  return true;
 }
 
 function resolveLocalGitDir(ledger) {

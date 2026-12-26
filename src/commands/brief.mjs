@@ -84,7 +84,7 @@ function printText(b) {
 // Onde a tarefa parou, lido do ledger. Não reivindica nem escreve.
 async function briefTask(args, { cwd, config }) {
   try {
-    const tasks = taskConfig(config);
+    const tasks = taskConfig(config, process.env, cwd);
     const board = await readBoard(tasks);
     const briefing = taskBriefing(board, args.taskId, {
       now: new Date(), staleHours: tasks.staleHours,

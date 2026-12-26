@@ -73,3 +73,16 @@ test('tasks.ledger expande ~/, preserva portabilidade e aceita override por VIBE
   assert.equal(resolveLedgerPath(null, env), null);
   assert.throws(() => taskConfig({ tasks: { enabled: true, project: 'loja', ledger: null } }, env), /tasks\.ledger é obrigatório/);
 });
+
+test('resolve o caminho relativo antes de usar o cache e preserva os endereços Git', () => {
+  const cwd = path.join(os.tmpdir(), 'projeto');
+  const cfg = { tasks: { enabled: true, project: 'loja', ledger: '../fila.git' } };
+  assert.equal(taskConfig(cfg, {}, cwd).ledger, path.resolve(cwd, '../fila.git'));
+  assert.equal(taskConfig(cfg, { VIBECORA_LEDGER: './fila.git' }, cwd).ledger, path.join(cwd, 'fila.git'));
+  assert.equal(cfg.tasks.ledger, '../fila.git');
+  for (const url of ['file:///tmp/fila.git', 'https://example.invalid/fila.git',
+    'ssh://git@example.invalid/fila.git', 'git@example.invalid:fila.git', 'host:fila.git']) {
+    assert.equal(resolveLedgerPath(url, {}, cwd), url);
+    assert.equal(resolveLedgerPath(null, { VIBECORA_LEDGER: url }, cwd), url);
+  }
+});

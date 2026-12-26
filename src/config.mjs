@@ -171,18 +171,28 @@ export function portableLocalPath(absolutePath, env = process.env) {
   return resolved;
 }
 
-export function resolveLedgerPath(configured, env = process.env) {
+export function isLocalLedgerPath(ledger) {
+  if (typeof ledger !== 'string' || !ledger.trim()) return false;
+  const value = ledger.trim();
+  if (/^[a-z][a-z\d+.-]*:\/\//i.test(value)) return false;
+  if (/^[^/\\:]+:/.test(value)) return false;
+  return true;
+}
+
+export function resolveLedgerPath(configured, env = process.env, cwd = process.cwd()) {
   const fromEnv = typeof env.VIBECORA_LEDGER === 'string' ? env.VIBECORA_LEDGER.trim() : '';
   const chosen = fromEnv || configured;
   if (!chosen) return null;
-  return expandHomePath(chosen, env);
+  const ledger = expandHomePath(chosen, env);
+  // A escrita clona a partir do cache. Fixe o destino antes de mudar de diretório.
+  return isLocalLedgerPath(ledger) && !path.isAbsolute(ledger) ? path.resolve(cwd, ledger) : ledger;
 }
 
-export function taskConfig(config, env = process.env) {
+export function taskConfig(config, env = process.env, cwd = process.cwd()) {
   const tasks = config.tasks || {};
   if (!tasks.enabled) throw new Error('Sistema de tarefas desativado na configuração.');
   if (!tasks.project) throw new Error('tasks.project é obrigatório.');
-  const ledger = resolveLedgerPath(tasks.ledger, env);
+  const ledger = resolveLedgerPath(tasks.ledger, env, cwd);
   if (!ledger) throw new Error('tasks.ledger é obrigatório.');
   return { ...tasks, ledger };
 }

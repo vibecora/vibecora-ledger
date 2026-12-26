@@ -798,7 +798,7 @@ export async function run(args, ctx) {
     if (args.note !== undefined && (!['arm', 'block', 'finish'].includes(action) || args.integrated)) {
       throw new TaskRefusal('NOTE_INVALID', '--note vai em task arm, block ou finish (sem --integrated).');
     }
-    const tasks = taskConfig(ctx.config);
+    const tasks = taskConfig(ctx.config, process.env, ctx.cwd);
     const now = new Date();
     if (args.waiting) {
       const result = waitingConductor(await readBoard(tasks));
