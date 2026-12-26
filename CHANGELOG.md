@@ -1,6 +1,9 @@
 # Changelog
 
-## [Não lançado]
+## [0.8.3] — 2026-12-26
+
+**Compatibilidade:** nenhum campo ou tipo de evento novo. A 0.8.2 lê o ledger gravado
+por esta versão; para voltar, basta fixar a tag anterior.
 
 - Ledger em pasta local: a leitura que falha porque o Git compactou o repositório no
   meio da cópia é repetida uma vez. Falha que persiste sai como erro; ledger remoto não é
@@ -20,6 +23,8 @@
   (sem `--claim`) e `task recover` leem `events.jsonl` via plumbing Git de um commit
   imutável, sem clonar o repositório inteiro para `/tmp` (escritas e ledgers remotos
   seguem usando clone isolado).
+- Removido o fallback obsoleto de cache de medição em `.git/` do clone descartável;
+  `docs/tasks.md`, `--help` e `CHANGELOG.md` alinhados à 0.8.
 
 ## [0.8.2] — 2026-12-25
 

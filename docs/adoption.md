@@ -21,7 +21,7 @@ hospedagem, use repositório privado.
 A 0.8 só acrescenta campos: a 0.7 lê e preserva o que ela grava, e voltar é
 trocar a tag. Um projeto por vez:
 
-1. Troque a tag para `v0.8.2`. Scripts que chamam `vibecora-handoff` continuam
+1. Troque a tag para `v0.8.3`. Scripts que chamam `vibecora-handoff` continuam
    funcionando.
 2. Quando quiser deixar o retrato, ponha `"handoff": null` em `files`, apague
    `.agents/handoff.yaml` e `.agents/handoff.input.yaml` e tire `new` e
