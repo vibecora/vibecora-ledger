@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { DEFAULT_CONFIG, usesSnapshot } from '../config.mjs';
+import { DEFAULT_CONFIG, expandHomePath, portableLocalPath, usesSnapshot } from '../config.mjs';
 import { defaultLedgerPath, ensureLocalLedger, hasQueue } from '../tasks/setup.mjs';
 import { isLocalGitRemoteUrl } from './start.mjs';
 
@@ -106,13 +106,15 @@ function ledgerConfig(args, cwd) {
   }
   const given = args.ledger ?? defaultLedgerPath();
   if (!given) throw new Error('--ledger veio sem valor.');
-  const local = isLocalGitRemoteUrl(given) && !given.startsWith('file://');
-  const ledger = local ? path.resolve(cwd, given) : given;
+  const expanded = expandHomePath(given);
+  const local = isLocalGitRemoteUrl(expanded) && !expanded.startsWith('file://');
+  const resolved = local ? path.resolve(cwd, expanded) : expanded;
   const notes = [];
   if (local) {
-    notes.push(`${ensureLocalLedger(ledger) ? 'criado' : 'mantido (já existe)'}: ${ledger}`);
-    if (hasQueue(ledger, project)) notes.push(`atenção: o projeto "${project}" já tem fila nesse ledger; se não for este, use outro --project.`);
+    notes.push(`${ensureLocalLedger(resolved) ? 'criado' : 'mantido (já existe)'}: ${resolved}`);
+    if (hasQueue(resolved, project)) notes.push(`atenção: o projeto "${project}" já tem fila nesse ledger; se não for este, use outro --project.`);
   }
+  const ledger = local ? portableLocalPath(resolved) : resolved;
   return {
     notes,
     config: {

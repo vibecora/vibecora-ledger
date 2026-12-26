@@ -13,6 +13,9 @@
 - `start` e `brief`: `--task-id` vazio é recusado com `ID_REQUIRED` antes de clonar o
   ledger; `start` bloqueado sem `--task-id` não clona o ledger e `--json` também omite a
   fila quando bloqueado; `brief` de tarefa `READY` noutro clone indica `task recover`.
+- Caminho portável do ledger: `init` grava caminhos sob `$HOME` com prefixo `~/`,
+  `tasks.ledger` expande `~/` na leitura e `VIBECORA_LEDGER` sobrescreve o destino sem
+  alterar a configuração versionada.
 
 ## [0.8.2] — 2026-12-25
 

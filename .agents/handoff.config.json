@@ -6,7 +6,7 @@
     "enabled": true,
     "revisionsEnabled": true,
     "project": "vibecora-agent-handoff",
-    "ledger": "/home/rafa/Documents/Vibecora/repos/vibecora-agent-state.git",
+    "ledger": "~/Documents/Vibecora/repos/vibecora-agent-state.git",
     "branch": "main",
     "conductor": "@rafaspol",
     "delegationRefs": [

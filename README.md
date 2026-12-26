@@ -174,13 +174,15 @@ existiram no histórico Git dele; sem commit, fica inerte.
     "enabled": true,
     "revisionsEnabled": true,
     "project": "loja",
-    "ledger": "/home/ana/.local/share/vibecora-ledger/ledger.git",
+    "ledger": "~/.local/share/vibecora-ledger/ledger.git",
     "branch": "main",
     "conductor": "Ana"
   }
 }
 ```
 
+- `tasks.ledger` expande `~/` no momento da leitura, e `VIBECORA_LEDGER` sobrescreve o
+  valor configurado naquela máquina ou sessão.
 - `conductor` é quem aprova. A CLI registra a decisão; não prova quem a tomou.
 - `git.mainRef`, se a sua branch principal não é `main`.
 - `audit.releaseBaseUrl`, a base de `GET /api/release`.

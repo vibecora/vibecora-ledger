@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 
 // Configuração do handoff no projeto consumidor. Caminho padrão:
@@ -149,13 +150,41 @@ export function loadConfig(cwd = process.cwd(), override) {
   return { config: deepMerge(DEFAULT_CONFIG, parsed), path: file, exists: true };
 }
 
-export function taskConfig(config) {
+export function expandHomePath(value, env = process.env) {
+  if (typeof value !== 'string') return value;
+  const home = env.HOME || os.homedir();
+  if (value === '~') return home;
+  if (value.startsWith('~/') || value.startsWith('~\\')) {
+    return path.join(home, value.slice(2));
+  }
+  return value;
+}
+
+export function portableLocalPath(absolutePath, env = process.env) {
+  if (typeof absolutePath !== 'string' || !absolutePath) return absolutePath;
+  const home = path.resolve(env.HOME || os.homedir());
+  const resolved = path.resolve(absolutePath);
+  if (resolved === home) return '~';
+  if (resolved.startsWith(`${home}${path.sep}`)) {
+    return `~/${path.relative(home, resolved).split(path.sep).join('/')}`;
+  }
+  return resolved;
+}
+
+export function resolveLedgerPath(configured, env = process.env) {
+  const fromEnv = typeof env.VIBECORA_LEDGER === 'string' ? env.VIBECORA_LEDGER.trim() : '';
+  const chosen = fromEnv || configured;
+  if (!chosen) return null;
+  return expandHomePath(chosen, env);
+}
+
+export function taskConfig(config, env = process.env) {
   const tasks = config.tasks || {};
   if (!tasks.enabled) throw new Error('Sistema de tarefas desativado na configuração.');
-  for (const field of ['project', 'ledger']) {
-    if (!tasks[field]) throw new Error(`tasks.${field} é obrigatório.`);
-  }
-  return tasks;
+  if (!tasks.project) throw new Error('tasks.project é obrigatório.');
+  const ledger = resolveLedgerPath(tasks.ledger, env);
+  if (!ledger) throw new Error('tasks.ledger é obrigatório.');
+  return { ...tasks, ledger };
 }
 
 // `files.handoff` nulo = a passagem mora no ledger e o projeto não tem retrato.

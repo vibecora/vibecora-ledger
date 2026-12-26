@@ -43,7 +43,7 @@ export const CLI = new URL('../bin/vibecora-handoff.mjs', import.meta.url)
 // A identidade de quem roda a suíte não pode vazar para os comandos testados.
 function anonymousEnv() {
   const env = { ...process.env };
-  for (const key of ['VIBECORA_AGENT_TYPE', 'VIBECORA_AGENT_ID', 'CODEX_THREAD_ID']) delete env[key];
+  for (const key of ['VIBECORA_AGENT_TYPE', 'VIBECORA_AGENT_ID', 'CODEX_THREAD_ID', 'VIBECORA_LEDGER']) delete env[key];
   return env;
 }
 

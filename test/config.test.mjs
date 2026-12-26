@@ -4,7 +4,14 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
-import { DEFAULT_CONFIG, loadConfig } from '../src/config.mjs';
+import {
+  DEFAULT_CONFIG,
+  expandHomePath,
+  loadConfig,
+  portableLocalPath,
+  resolveLedgerPath,
+  taskConfig,
+} from '../src/config.mjs';
 
 test('sem arquivo => defaults, exists false', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cfg-'));
@@ -44,4 +51,25 @@ test('JSON inválido => erro claro', () => {
   fs.writeFileSync(path.join(dir, '.agents/handoff.config.json'), '{ nope');
   assert.throws(() => loadConfig(dir), /JSON inválido/);
   fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('tasks.ledger expande ~/, preserva portabilidade e aceita override por VIBECORA_LEDGER', () => {
+  const env = { HOME: '/home/pessoa' };
+  assert.equal(expandHomePath('~/.local/share/vibecora-ledger/ledger.git', env), '/home/pessoa/.local/share/vibecora-ledger/ledger.git');
+  assert.equal(expandHomePath('https://example.invalid/ledger.git', env), 'https://example.invalid/ledger.git');
+  assert.equal(portableLocalPath('/home/pessoa/repos/ledger.git', env), '~/repos/ledger.git');
+  assert.equal(portableLocalPath('/opt/shared/ledger.git', env), '/opt/shared/ledger.git');
+
+  const cfg = { tasks: { enabled: true, project: 'loja', ledger: '~/repos/ledger.git' } };
+  assert.equal(taskConfig(cfg, env).ledger, '/home/pessoa/repos/ledger.git');
+  assert.equal(cfg.tasks.ledger, '~/repos/ledger.git', 'não muta a configuração original');
+
+  const overridden = taskConfig(cfg, { ...env, VIBECORA_LEDGER: '~/outro/ledger.git' });
+  assert.equal(overridden.ledger, '/home/pessoa/outro/ledger.git');
+
+  const fromEnvOnly = taskConfig({ tasks: { enabled: true, project: 'loja', ledger: null } }, { ...env, VIBECORA_LEDGER: '/srv/ledger.git' });
+  assert.equal(fromEnvOnly.ledger, '/srv/ledger.git');
+
+  assert.equal(resolveLedgerPath(null, env), null);
+  assert.throws(() => taskConfig({ tasks: { enabled: true, project: 'loja', ledger: null } }, env), /tasks\.ledger é obrigatório/);
 });

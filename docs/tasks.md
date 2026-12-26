@@ -446,7 +446,9 @@ exibido confirmação: consulte o histórico remoto antes de tentar novamente.
 }
 ```
 
-O ledger precisa existir e ter a branch configurada. O CLI não inicia agentes,
+O ledger precisa existir e ter a branch configurada. Caminhos locais com `~/`
+são expandidos na leitura, e a variável de ambiente `VIBECORA_LEDGER` sobrescreve
+`tasks.ledger` sem editar a configuração versionada. O CLI não inicia agentes,
 não consulta recursos sem uma fonte exposta pelo host e não autoriza deploy,
 merge ou publicação.
 

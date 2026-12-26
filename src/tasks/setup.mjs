@@ -24,7 +24,7 @@ function succeeds(args) {
 }
 
 export function defaultLedgerPath(env = process.env) {
-  return path.join(env.XDG_DATA_HOME || path.join(os.homedir(), '.local', 'share'), 'vibecora-ledger', 'ledger.git');
+  return path.join(env.XDG_DATA_HOME || path.join(env.HOME || os.homedir(), '.local', 'share'), 'vibecora-ledger', 'ledger.git');
 }
 
 // Repositório Git vazio com o primeiro commit: um clone sem branch falha.

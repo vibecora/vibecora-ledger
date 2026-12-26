@@ -84,6 +84,43 @@ test('init recusa caminho que não é ledger e nome de projeto inválido, sem cr
   }
 });
 
+test('init sob HOME grava caminho portável (~/) sem expor o usuário, e VIBECORA_LEDGER sobrescreve na CLI', () => {
+  const fakeHome = fs.mkdtempSync(path.join(os.tmpdir(), 'vah-portable-home-'));
+  const altLedger = path.join(fakeHome, 'alternativo.git');
+  const env = { ...process.env, HOME: fakeHome };
+  for (const key of ['XDG_DATA_HOME', 'VIBECORA_LEDGER', 'VIBECORA_AGENT_TYPE', 'VIBECORA_AGENT_ID', 'CODEX_THREAD_ID']) {
+    delete env[key];
+  }
+  const repo = tmpRepoWithRemote();
+  try {
+    const created = runCli(repo.dir, ['init', '--project', 'loja'], { env });
+    assert.equal(created.code, 0, created.err);
+    const saved = config(repo).tasks.ledger;
+    assert.equal(saved, '~/.local/share/vibecora-ledger/ledger.git');
+    assert.ok(!saved.includes(fakeHome), 'não grava caminho absoluto do usuário na config versionada');
+
+    // A leitura funciona resolvendo ~/ para HOME.
+    const list1 = runCli(repo.dir, ['task', 'list', '--json'], { env });
+    assert.equal(list1.code, 0, list1.err);
+    assert.equal(JSON.parse(list1.out).project, 'loja');
+
+    // Override por VIBECORA_LEDGER aponta para outro ledger sem editar a config.
+    const otherRepo = tmpRepoWithRemote();
+    try {
+      assert.equal(runCli(otherRepo.dir, ['init', '--project', 'loja', '--ledger', altLedger], { env }).code, 0);
+      assert.equal(runCli(otherRepo.dir, ['task', 'propose', 'add', '--task-id', 'so-no-alt', '--title', 'T', '--objective', 'O', '--done-when', 'D', '--suggested-rank', '1', '--reason', 'R', ...agentArgs('a')], { env }).code, 0);
+      const viaEnv = runCli(repo.dir, ['task', 'list', '--json'], { env: { ...env, VIBECORA_LEDGER: '~/alternativo.git' } });
+      assert.equal(viaEnv.code, 0, viaEnv.err);
+      assert.deepEqual(JSON.parse(viaEnv.out).drafts.map((t) => t.id), ['so-no-alt']);
+    } finally {
+      otherRepo.cleanup();
+    }
+  } finally {
+    repo.cleanup();
+    fs.rmSync(fakeHome, { recursive: true, force: true });
+  }
+});
+
 test('o nome antigo do comando continua valendo', () => {
   const bin = (name) => execFileSync('node', [new URL(`../bin/${name}.mjs`, import.meta.url).pathname, '--help'], { encoding: 'utf8' });
   assert.equal(bin('vibecora-handoff'), bin('vibecora-ledger'));
