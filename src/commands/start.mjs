@@ -346,7 +346,8 @@ export async function run(args, { cwd = process.cwd(), config, configInfo }) {
 
   // Chamada direta, não `npx`: dentro do próprio pacote uma resolução externa
   // só pode falhar, e o `brief` já imprime em stdout e devolve número.
-  const briefCode = await briefRun({ ...args, json: false, taskId: undefined }, { cwd, config, configInfo });
+  const { taskId: _ignored, ...briefArgs } = args;
+  const briefCode = await briefRun({ ...briefArgs, json: false }, { cwd, config, configInfo });
   if (briefCode !== 0) {
     // O retrato ilegível não contamina o veredito do `start`: quem decide o
     // código de saída é a medição.
