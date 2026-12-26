@@ -103,7 +103,7 @@ mudar a tag no seu `package.json` de propósito e rodar os testes — nunca
 acontece sozinho.
 
 ```bash
-npm i -D github:rafaspol/vibecora-agent-handoff#<tag-ou-commit-revisado>
+npm i -D github:vibecora/vibecora-ledger#<tag-ou-commit-revisado>
 ```
 
 ## [0.5.1] — 2026-10-20

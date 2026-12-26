@@ -398,10 +398,10 @@ ou conteúdo do chamador nesse caminho não é reutilizado, limpo ou sobrescrito
 Isso evita também corridas durante o primeiro clone. O custo é um clone por
 operação, sem aceleração por cache compartilhado.
 
-A pequena cache de medições permanece separada em
-`<cacheDir>.measurements/<projeto>.json`, com substituição atômica de cada
-amostra completa. Ela preserva a reutilização por quinze minutos, mas não
-contém checkout, eventos nem checkpoints e não participa da transação Git.
+A pequena cache de medições permanece separada por agente em
+`<cacheDir>.measurements/<projeto>-<hash-do-agente>.json`, com substituição
+atômica de cada amostra completa. Ela preserva a reutilização por quinze minutos,
+mas não contém checkout, eventos nem checkpoints e não participa da transação Git.
 Escritas concorrentes usam a última substituição concluída. Interrupção durante
 uma escrita pode deixar um arquivo `.tmp`, removível manualmente quando não
 houver comandos ativos; ele nunca é lido como amostra.

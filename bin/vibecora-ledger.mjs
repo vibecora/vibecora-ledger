@@ -32,7 +32,7 @@ const USAGE = `vibecora-ledger <comando> [opções]
   task       fila compartilhada: list|revise|propose|approve|reject|next|claim|arm|resume|finish|recover|block|unblock
 
 Opções gerais:
-  --json            saída em JSON (start, brief, check, finalize)
+  --json            saída em JSON (start, brief, check, finalize, task)
   --config <path>   caminho do arquivo de config (default .agents/handoff.config.json)
   --result <r>      finalize: result do run_completed (success|failed|partial|unknown)
   --recorded-at <iso>  new: recorded_at explícito (default: agora, em UTC)
