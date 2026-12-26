@@ -19,21 +19,16 @@ export function measurementFile(project, agent) {
   return `${project}-${owner}.json`;
 }
 
-export function measurementCachePath(ledgerRepo, project) {
-  return path.join(ledgerRepo, '.git', `measurement-${project}.json`);
-}
-
 export function readMeasurement({
   args,
-  ledgerRepo,
-  project,
   cacheFile,
   cacheMinutes = 15,
   now = Date.now(),
 }) {
+  if (!cacheFile) throw new Error('cacheFile é obrigatório para o cache de medição.');
   const explicit =
     args.quotaRemaining !== undefined || args.contextRemaining !== undefined;
-  const file = cacheFile || measurementCachePath(ledgerRepo, project);
+  const file = cacheFile;
 
   if (!explicit && fs.existsSync(file)) {
     try {

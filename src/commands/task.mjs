@@ -440,9 +440,7 @@ function reclaimEvents(task, agent) {
 function claimTask(args, ctx, repo, tasks, task, agent, record = {}) {
   const measurement = readMeasurement({
     args,
-    ledgerRepo: repo,
     cacheFile: path.join(`${ledgerCacheDir(tasks)}.measurements`, measurementFile(tasks.project, agent)),
-    project: tasks.project,
     cacheMinutes: tasks.measurementCacheMinutes,
   });
   const decision = resourceDecision(measurement, tasks.thresholdPercent);
